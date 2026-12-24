@@ -1,0 +1,252 @@
+/*
+RenderQuality.cpp - quality settings of the PrimeXT renderer
+Copyright (C) 2026 PrimeXT contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+*/
+
+#include "Framework.h"
+#include "Bitmap.h"
+#include "PicButton.h"
+#include "Slider.h"
+#include "CheckBox.h"
+#include "SpinControl.h"
+#include "StringArrayModel.h"
+
+#define ART_BANNER	"gfx/shell/head_vidoptions"
+
+// The levels belong to the client library: "r_quality <level>" sets the cvars of a level,
+// "r_quality check" stores the level that fits to the cvars in r_quality_level, 0 if none does.
+static const char *const g_levelCommands[] = { "low", "medium", "high", "ultra" };
+static const char *const g_levelNames[] = { "Low", "Medium", "High", "Ultra" };
+#define NUM_LEVELS	4
+
+struct choice_t
+{
+	const char	*cvar;
+	const char	*name;
+	int		count;
+	float		values[4];
+	const char	*labels[4];
+};
+
+static const choice_t g_choices[] =
+{
+	{ "r_shadows", "Shadows", 3, { 0, 1, 4 }, { "Off", "Hard", "Soft" } },
+	{ "gl_shadowmap_size", "Shadow resolution", 3, { 512, 1024, 2048 }, { "Low", "Medium", "High" } },
+	{ "r_light_budget", "Dynamic lights", 4, { 4, 8, 16, 0 }, { "4", "8", "16", "Unlimited" } },
+	{ "r_grass_fade_dist", "Grass distance", 3, { 1024, 2048, 4096 }, { "Near", "Medium", "Far" } },
+};
+#define NUM_CHOICES	4
+
+struct toggle_t
+{
+	const char	*cvar;
+	const char	*name;
+	float		on;
+};
+
+static const toggle_t g_toggles[] =
+{
+	{ "r_lighting_brdf", "Physically based materials", 1 },
+	{ "gl_parallax", "Relief mapping", 2 },
+	{ "r_bloom", "Bloom", 1 },
+	{ "r_dof", "Depth of field", 1 },
+	{ "gl_sunshafts", "Sun shafts", 1 },
+	{ "gl_realtime_puddles", "Realtime puddle reflections", 1 },
+	{ "r_grass", "Grass", 1 },
+	{ "r_grass_shadows", "Grass shadows", 1 },
+};
+#define NUM_TOGGLES	8
+
+class CMenuRenderQuality : public CMenuFramework
+{
+public:
+	CMenuRenderQuality() : CMenuFramework( "CMenuRenderQuality" ), currentLevel( 0 ), currentScale( 100 ) { }
+
+private:
+	void _Init() override;
+	void Reload() override;
+
+	void ReadLevel();
+	void ReadSettings();
+	void SetLevel();
+	void SetScale();
+	void SetChoice( int index );
+	void SetToggle( int index );
+	void UpdateScaleName();
+
+	CMenuSlider	level;
+	CMenuSlider	scale;
+	CMenuSpinControl	choices[NUM_CHOICES];
+	CMenuCheckBox	toggles[NUM_TOGGLES];
+
+	const char	*choiceLabels[NUM_CHOICES][4];
+	char		levelName[128];
+	char		scaleName[128];
+	int		currentLevel;	// 1 - low, 0 - own settings
+	int		currentScale;	// percent
+};
+
+void CMenuRenderQuality::UpdateScaleName()
+{
+	snprintf( scaleName, sizeof( scaleName ), "%s: %i %%", L( "Render resolution" ), currentScale );
+}
+
+void CMenuRenderQuality::ReadLevel()
+{
+	EngFuncs::ClientCmd( true, "r_quality check\n" );
+	currentLevel = bound( 0, (int)EngFuncs::GetCvarFloat( "r_quality_level" ), NUM_LEVELS );
+
+	if( currentLevel > 0 )
+		level.SetCurrentValue( currentLevel );
+	snprintf( levelName, sizeof( levelName ), "%s: %s", L( "Quality" ), currentLevel > 0 ? L( g_levelNames[currentLevel - 1] ) : L( "Custom" ));
+}
+
+void CMenuRenderQuality::ReadSettings()
+{
+	currentScale = (int)( EngFuncs::GetCvarFloat( "r_render_scale" ) * 100.0f + 0.5f );
+	if( currentScale <= 0 )
+		currentScale = 100;
+	scale.SetCurrentValue( currentScale );
+	UpdateScaleName();
+
+	for( int i = 0; i < NUM_CHOICES; i++ )
+	{
+		const choice_t &choice = g_choices[i];
+		const float value = EngFuncs::GetCvarFloat( choice.cvar );
+		int best = 0;
+
+		// values from the console may lie between the choices
+		for( int j = 1; j < choice.count; j++ )
+		{
+			if( fabs( choice.values[j] - value ) < fabs( choice.values[best] - value ))
+				best = j;
+		}
+		choices[i].SetCurrentValue( (float)best );
+	}
+
+	for( int i = 0; i < NUM_TOGGLES; i++ )
+		toggles[i].bChecked = EngFuncs::GetCvarFloat( g_toggles[i].cvar ) != 0.0f;
+}
+
+void CMenuRenderQuality::SetLevel()
+{
+	const int wanted = bound( 1, (int)( level.GetCurrentValue() + 0.5f ), NUM_LEVELS );
+
+	// the slider reports each frame while the mouse button is held
+	if( wanted == currentLevel )
+		return;
+
+	EngFuncs::ClientCmdF( true, "r_quality %s\n", g_levelCommands[wanted - 1] );
+	ReadSettings();
+	ReadLevel();
+}
+
+void CMenuRenderQuality::SetScale()
+{
+	const int wanted = (int)( scale.GetCurrentValue() + 0.5f );
+
+	if( wanted == currentScale )
+		return;
+
+	currentScale = wanted;
+	EngFuncs::CvarSetValue( "r_render_scale", wanted / 100.0f );
+	UpdateScaleName();
+	ReadLevel();
+}
+
+void CMenuRenderQuality::SetChoice( int index )
+{
+	const choice_t &choice = g_choices[index];
+	const int selected = bound( 0, (int)choices[index].GetCurrentValue(), choice.count - 1 );
+
+	EngFuncs::CvarSetValue( choice.cvar, choice.values[selected] );
+	if( !strcmp( choice.cvar, "r_grass_fade_dist" ))
+		EngFuncs::CvarSetValue( "r_grass_fade_start", choice.values[selected] * 0.5f );
+	ReadLevel();
+}
+
+void CMenuRenderQuality::SetToggle( int index )
+{
+	EngFuncs::CvarSetValue( g_toggles[index].cvar, toggles[index].bChecked ? g_toggles[index].on : 0.0f );
+	ReadLevel();
+}
+
+void CMenuRenderQuality::_Init()
+{
+	const int left = 72, right = 460;
+
+	banner.SetPicture( ART_BANNER );
+	AddItem( banner );
+
+	level.szName = levelName;
+	level.SetCoord( left, 260 );
+	level.size.w = 300;
+	level.Setup( 1, NUM_LEVELS, 1 );
+	level.SetCurrentValue( 3 ); // shown until a level fits
+	level.onChanged = VoidCb( &CMenuRenderQuality::SetLevel );
+	AddItem( level );
+
+	scale.szName = scaleName;
+	scale.SetCoord( left, 330 );
+	scale.size.w = 300;
+	scale.Setup( 50, 100, 5 );
+	scale.onChanged = VoidCb( &CMenuRenderQuality::SetScale );
+	AddItem( scale );
+
+	for( int i = 0; i < NUM_CHOICES; i++ )
+	{
+		for( int j = 0; j < g_choices[i].count; j++ )
+			choiceLabels[i][j] = L( g_choices[i].labels[j] );
+
+		choices[i].szName = L( g_choices[i].name );
+		choices[i].Setup( new CStringArrayModel( choiceLabels[i], g_choices[i].count ));
+		choices[i].SetRect( left, 402 + i * 78, 300, 32 );
+		choices[i].onChanged.pExtra = (void *)&g_choices[i];
+		SET_EVENT_MULTI( choices[i].onChanged,
+		{
+			((CMenuRenderQuality *)pSelf->Parent())->SetChoice( (const choice_t *)pExtra - g_choices );
+		});
+		AddItem( choices[i] );
+	}
+
+	for( int i = 0; i < NUM_TOGGLES; i++ )
+	{
+		toggles[i].szName = L( g_toggles[i].name );
+		toggles[i].SetCoord( right, 250 + i * 50 );
+		toggles[i].onChanged.pExtra = (void *)&g_toggles[i];
+		SET_EVENT_MULTI( toggles[i].onChanged,
+		{
+			((CMenuRenderQuality *)pSelf->Parent())->SetToggle( (const toggle_t *)pExtra - g_toggles );
+		});
+		AddItem( toggles[i] );
+	}
+
+	CMenuPicButton *done = AddButton( L( "Done" ), nullptr, PC_DONE, VoidCb( &CMenuRenderQuality::Hide ));
+	done->SetCoord( right, 660 );
+}
+
+void CMenuRenderQuality::Reload()
+{
+	CMenuFramework::Reload();
+	ReadSettings();
+	ReadLevel();
+}
+
+// false for other games and renderers, they don't know these settings
+bool UI_RenderQuality_Available( void )
+{
+	const char *scale = EngFuncs::GetCvarString( "r_render_scale" );
+	return scale && scale[0];
+}
+
+ADD_MENU( menu_renderquality, CMenuRenderQuality, UI_RenderQuality_Menu );
