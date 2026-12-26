@@ -52,6 +52,7 @@ private:
 	CMenuCheckBox noDSP;
 	CMenuCheckBox useAlphaDSP;
 	CMenuCheckBox muteFocusLost;
+	CMenuCheckBox subtitles;	// PrimeXT
 	CMenuCheckBox vibrationEnable;
 
 	float oldVibrate;
@@ -69,6 +70,7 @@ void CMenuAudio::GetConfig( void )
 	suitVolume.LinkCvar( "suitvolume" );
 	vibration.LinkCvar( "vibration_length" );
 	ringing.LinkCvar( "r_blast_ringing" );
+	subtitles.LinkCvar( "cl_subtitles" );
 
 	noDSP.LinkCvar( "room_off" );
 	useAlphaDSP.LinkCvar( "dsp_coeff_table" );
@@ -106,7 +108,10 @@ void CMenuAudio::SaveAndPopMenu()
 	vibration.WriteCvar();
 	// other games don't have the setting
 	if( UI_RenderQuality_Available( ))
+	{
 		ringing.WriteCvar();
+		subtitles.WriteCvar();
+	}
 	noDSP.WriteCvar();
 	useAlphaDSP.WriteCvar();
 	muteFocusLost.WriteCvar();
@@ -182,8 +187,14 @@ void CMenuAudio::_Init( void )
 	ringing.onChanged = CMenuEditable::WriteCvarCb;
 	ringing.SetCoord( 320, 640 );
 	ringing.size.w = 300;
+	subtitles.szName = L( "Subtitles" );
+	subtitles.onChanged = CMenuEditable::WriteCvarCb;
+	subtitles.SetCoord( 700, 280 );
 	if( UI_RenderQuality_Available( ))
+	{
 		AddItem( ringing );
+		AddItem( subtitles );
+	}
 }
 
 void CMenuAudio::_VidInit( )
