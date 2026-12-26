@@ -26,6 +26,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "SpinControl.h"
 #include "StringArrayModel.h"
 
+bool UI_RenderQuality_Available( void );
+
 #define ART_BANNER			"gfx/shell/head_audio"
 
 class CMenuAudio : public CMenuFramework
@@ -46,6 +48,7 @@ private:
 	CMenuSlider	musicVolume;
 	CMenuSlider	suitVolume;
 	CMenuSlider	vibration;
+	CMenuSlider	ringing;	// PrimeXT: ringing ears after explosions
 	CMenuCheckBox noDSP;
 	CMenuCheckBox useAlphaDSP;
 	CMenuCheckBox muteFocusLost;
@@ -65,6 +68,7 @@ void CMenuAudio::GetConfig( void )
 	musicVolume.LinkCvar( "MP3Volume" );
 	suitVolume.LinkCvar( "suitvolume" );
 	vibration.LinkCvar( "vibration_length" );
+	ringing.LinkCvar( "r_blast_ringing" );
 
 	noDSP.LinkCvar( "room_off" );
 	useAlphaDSP.LinkCvar( "dsp_coeff_table" );
@@ -100,6 +104,9 @@ void CMenuAudio::SaveAndPopMenu()
 	musicVolume.WriteCvar();
 	suitVolume.WriteCvar();
 	vibration.WriteCvar();
+	// other games don't have the setting
+	if( UI_RenderQuality_Available( ))
+		ringing.WriteCvar();
 	noDSP.WriteCvar();
 	useAlphaDSP.WriteCvar();
 	muteFocusLost.WriteCvar();
@@ -169,6 +176,14 @@ void CMenuAudio::_Init( void )
 	AddItem( muteFocusLost );
 	AddItem( vibrationEnable );
 	AddItem( vibration );
+
+	ringing.szName = L( "Ringing after explosions" );
+	ringing.Setup( 0.0, 1.0, 0.1f );
+	ringing.onChanged = CMenuEditable::WriteCvarCb;
+	ringing.SetCoord( 320, 640 );
+	ringing.size.w = 300;
+	if( UI_RenderQuality_Available( ))
+		AddItem( ringing );
 }
 
 void CMenuAudio::_VidInit( )

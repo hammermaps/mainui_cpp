@@ -64,8 +64,9 @@ static const toggle_t g_toggles[] =
 	{ "gl_realtime_puddles", "Realtime puddle reflections", 1 },
 	{ "r_grass", "Grass", 1 },
 	{ "r_grass_shadows", "Grass shadows", 1 },
+	{ "r_blast_effects", "Explosion effects", 1 },
 };
-#define NUM_TOGGLES	8
+#define NUM_TOGGLES	9
 
 class CMenuRenderQuality : public CMenuFramework
 {
@@ -83,15 +84,19 @@ private:
 	void SetChoice( int index );
 	void SetToggle( int index );
 	void UpdateScaleName();
+	void SetShake();
+	void UpdateShakeName();
 
 	CMenuSlider	level;
 	CMenuSlider	scale;
+	CMenuSlider	shake;
 	CMenuSpinControl	choices[NUM_CHOICES];
 	CMenuCheckBox	toggles[NUM_TOGGLES];
 
 	const char	*choiceLabels[NUM_CHOICES][4];
 	char		levelName[128];
 	char		scaleName[128];
+	char		shakeName[128];
 	int		currentLevel;	// 1 - low, 0 - own settings
 	int		currentScale;	// percent
 };
@@ -99,6 +104,17 @@ private:
 void CMenuRenderQuality::UpdateScaleName()
 {
 	snprintf( scaleName, sizeof( scaleName ), "%s: %i %%", L( "Render resolution" ), currentScale );
+}
+
+void CMenuRenderQuality::UpdateShakeName()
+{
+	snprintf( shakeName, sizeof( shakeName ), "%s: %i %%", L( "Explosion shake" ), (int)( shake.GetCurrentValue() + 0.5f ));
+}
+
+void CMenuRenderQuality::SetShake()
+{
+	EngFuncs::CvarSetValue( "r_blast_feel", shake.GetCurrentValue() / 100.0f );
+	UpdateShakeName();
 }
 
 void CMenuRenderQuality::ReadLevel()
@@ -118,6 +134,9 @@ void CMenuRenderQuality::ReadSettings()
 		currentScale = 100;
 	scale.SetCurrentValue( currentScale );
 	UpdateScaleName();
+
+	shake.SetCurrentValue( bound( 0.0f, EngFuncs::GetCvarFloat( "r_blast_feel" ), 1.0f ) * 100.0f );
+	UpdateShakeName();
 
 	for( int i = 0; i < NUM_CHOICES; i++ )
 	{
@@ -203,6 +222,13 @@ void CMenuRenderQuality::_Init()
 	scale.onChanged = VoidCb( &CMenuRenderQuality::SetScale );
 	AddItem( scale );
 
+	shake.szName = shakeName;
+	shake.SetCoord( left, 720 );
+	shake.size.w = 300;
+	shake.Setup( 0, 100, 10 );
+	shake.onChanged = VoidCb( &CMenuRenderQuality::SetShake );
+	AddItem( shake );
+
 	for( int i = 0; i < NUM_CHOICES; i++ )
 	{
 		for( int j = 0; j < g_choices[i].count; j++ )
@@ -232,7 +258,7 @@ void CMenuRenderQuality::_Init()
 	}
 
 	CMenuPicButton *done = AddButton( L( "Done" ), nullptr, PC_DONE, VoidCb( &CMenuRenderQuality::Hide ));
-	done->SetCoord( right, 660 );
+	done->SetCoord( right, 710 );
 }
 
 void CMenuRenderQuality::Reload()
