@@ -68,6 +68,8 @@ static const toggle_t g_toggles[] =
 };
 #define NUM_TOGGLES	9
 
+void UI_Explosions_Menu( void );
+
 class CMenuRenderQuality : public CMenuFramework
 {
 public:
@@ -84,19 +86,15 @@ private:
 	void SetChoice( int index );
 	void SetToggle( int index );
 	void UpdateScaleName();
-	void SetShake();
-	void UpdateShakeName();
 
 	CMenuSlider	level;
 	CMenuSlider	scale;
-	CMenuSlider	shake;
 	CMenuSpinControl	choices[NUM_CHOICES];
 	CMenuCheckBox	toggles[NUM_TOGGLES];
 
 	const char	*choiceLabels[NUM_CHOICES][4];
 	char		levelName[128];
 	char		scaleName[128];
-	char		shakeName[128];
 	int		currentLevel;	// 1 - low, 0 - own settings
 	int		currentScale;	// percent
 };
@@ -104,17 +102,6 @@ private:
 void CMenuRenderQuality::UpdateScaleName()
 {
 	snprintf( scaleName, sizeof( scaleName ), "%s: %i %%", L( "Render resolution" ), currentScale );
-}
-
-void CMenuRenderQuality::UpdateShakeName()
-{
-	snprintf( shakeName, sizeof( shakeName ), "%s: %i %%", L( "Explosion shake" ), (int)( shake.GetCurrentValue() + 0.5f ));
-}
-
-void CMenuRenderQuality::SetShake()
-{
-	EngFuncs::CvarSetValue( "r_blast_feel", shake.GetCurrentValue() / 100.0f );
-	UpdateShakeName();
 }
 
 void CMenuRenderQuality::ReadLevel()
@@ -134,9 +121,6 @@ void CMenuRenderQuality::ReadSettings()
 		currentScale = 100;
 	scale.SetCurrentValue( currentScale );
 	UpdateScaleName();
-
-	shake.SetCurrentValue( bound( 0.0f, EngFuncs::GetCvarFloat( "r_blast_feel" ), 1.0f ) * 100.0f );
-	UpdateShakeName();
 
 	for( int i = 0; i < NUM_CHOICES; i++ )
 	{
@@ -222,13 +206,6 @@ void CMenuRenderQuality::_Init()
 	scale.onChanged = VoidCb( &CMenuRenderQuality::SetScale );
 	AddItem( scale );
 
-	shake.szName = shakeName;
-	shake.SetCoord( left, 720 );
-	shake.size.w = 300;
-	shake.Setup( 0, 100, 10 );
-	shake.onChanged = VoidCb( &CMenuRenderQuality::SetShake );
-	AddItem( shake );
-
 	for( int i = 0; i < NUM_CHOICES; i++ )
 	{
 		for( int j = 0; j < g_choices[i].count; j++ )
@@ -259,6 +236,9 @@ void CMenuRenderQuality::_Init()
 
 	CMenuPicButton *done = AddButton( L( "Done" ), nullptr, PC_DONE, VoidCb( &CMenuRenderQuality::Hide ));
 	done->SetCoord( right, 710 );
+
+	CMenuPicButton *explosions = AddButton( L( "Explosions" ), nullptr, PC_ADV_CONTROLS, UI_Explosions_Menu );
+	explosions->SetCoord( left, 720 );
 }
 
 void CMenuRenderQuality::Reload()
@@ -267,6 +247,137 @@ void CMenuRenderQuality::Reload()
 	ReadSettings();
 	ReadLevel();
 }
+
+// ---- the parts of the explosion effect
+
+static const toggle_t g_blastToggles[] =
+{
+	{ "r_blast_effects", "Explosion effects", 1 },
+	{ "r_blast_flash", "Flash", 1 },
+	{ "r_blast_wave", "Shock wave", 1 },
+	{ "r_blast_fire", "Fireball", 1 },
+	{ "r_blast_sparks", "Glowing splinters", 1 },
+	{ "r_blast_dust", "Smoke and earth", 1 },
+	{ "r_blast_ring", "Dust wave on the ground", 1 },
+	{ "r_blast_chunks", "Flying chunks", 1 },
+	{ "sv_blast_debris", "Pieces which stay", 1 },
+};
+#define NUM_BLAST_TOGGLES	9
+
+static const char *g_blastVariants[] = { "Random", "Fiery", "Earthy", "Column", "Always the same" };
+#define NUM_BLAST_VARIANTS	5
+
+class CMenuExplosions : public CMenuFramework
+{
+public:
+	CMenuExplosions() : CMenuFramework( "CMenuExplosions" ) { }
+
+private:
+	void _Init() override;
+	void Reload() override;
+	void SetScale();
+	void SetShake();
+	void SetVariant();
+	void SetToggle( int index );
+	void UpdateNames();
+
+	CMenuSlider	scale;
+	CMenuSlider	shake;
+	CMenuSpinControl	variant;
+	CMenuCheckBox	toggles[NUM_BLAST_TOGGLES];
+	const char	*variantLabels[NUM_BLAST_VARIANTS];
+	char		scaleName[128];
+	char		shakeName[128];
+};
+
+void CMenuExplosions::UpdateNames()
+{
+	snprintf( scaleName, sizeof( scaleName ), "%s: %i %%", L( "Explosion size" ), (int)( scale.GetCurrentValue() + 0.5f ));
+	snprintf( shakeName, sizeof( shakeName ), "%s: %i %%", L( "Explosion shake" ), (int)( shake.GetCurrentValue() + 0.5f ));
+}
+
+void CMenuExplosions::SetScale()
+{
+	EngFuncs::CvarSetValue( "r_blast_scale", scale.GetCurrentValue() / 100.0f );
+	UpdateNames();
+}
+
+void CMenuExplosions::SetShake()
+{
+	EngFuncs::CvarSetValue( "r_blast_feel", shake.GetCurrentValue() / 100.0f );
+	UpdateNames();
+}
+
+void CMenuExplosions::SetVariant()
+{
+	EngFuncs::CvarSetValue( "r_blast_variant", (float)(int)variant.GetCurrentValue( ));
+}
+
+void CMenuExplosions::SetToggle( int index )
+{
+	EngFuncs::CvarSetValue( g_blastToggles[index].cvar, toggles[index].bChecked ? 1.0f : 0.0f );
+}
+
+void CMenuExplosions::_Init()
+{
+	const int left = 72, right = 460;
+
+	banner.SetPicture( ART_BANNER );
+	AddItem( banner );
+
+	scale.szName = scaleName;
+	scale.SetCoord( left, 260 );
+	scale.size.w = 300;
+	scale.Setup( 30, 200, 10 );
+	scale.onChanged = VoidCb( &CMenuExplosions::SetScale );
+	AddItem( scale );
+
+	shake.szName = shakeName;
+	shake.SetCoord( left, 330 );
+	shake.size.w = 300;
+	shake.Setup( 0, 100, 10 );
+	shake.onChanged = VoidCb( &CMenuExplosions::SetShake );
+	AddItem( shake );
+
+	for( int i = 0; i < NUM_BLAST_VARIANTS; i++ )
+		variantLabels[i] = L( g_blastVariants[i] );
+	variant.szName = L( "Variation" );
+	variant.Setup( new CStringArrayModel( variantLabels, NUM_BLAST_VARIANTS ));
+	variant.SetRect( left, 402, 300, 32 );
+	variant.onChanged = VoidCb( &CMenuExplosions::SetVariant );
+	AddItem( variant );
+
+	for( int i = 0; i < NUM_BLAST_TOGGLES; i++ )
+	{
+		toggles[i].szName = L( g_blastToggles[i].name );
+		toggles[i].SetCoord( right, 250 + i * 50 );
+		toggles[i].onChanged.pExtra = (void *)&g_blastToggles[i];
+		SET_EVENT_MULTI( toggles[i].onChanged,
+		{
+			((CMenuExplosions *)pSelf->Parent())->SetToggle( (const toggle_t *)pExtra - g_blastToggles );
+		});
+		AddItem( toggles[i] );
+	}
+
+	CMenuPicButton *done = AddButton( L( "Done" ), nullptr, PC_DONE, VoidCb( &CMenuExplosions::Hide ));
+	done->SetCoord( right, 710 );
+}
+
+void CMenuExplosions::Reload()
+{
+	CMenuFramework::Reload();
+
+	const float size = EngFuncs::GetCvarFloat( "r_blast_scale" );
+	scale.SetCurrentValue( bound( 0.3f, size > 0.0f ? size : 1.0f, 2.0f ) * 100.0f );
+	shake.SetCurrentValue( bound( 0.0f, EngFuncs::GetCvarFloat( "r_blast_feel" ), 1.0f ) * 100.0f );
+	variant.SetCurrentValue( (float)bound( 0, (int)EngFuncs::GetCvarFloat( "r_blast_variant" ), NUM_BLAST_VARIANTS - 1 ));
+	UpdateNames();
+
+	for( int i = 0; i < NUM_BLAST_TOGGLES; i++ )
+		toggles[i].bChecked = EngFuncs::GetCvarFloat( g_blastToggles[i].cvar ) != 0.0f;
+}
+
+ADD_MENU( menu_explosions, CMenuExplosions, UI_Explosions_Menu );
 
 // false for other games and renderers, they don't know these settings
 bool UI_RenderQuality_Available( void )
