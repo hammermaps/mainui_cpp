@@ -574,7 +574,11 @@ bool UI_StartBackGroundMap( void )
 	char cmd[128];
 	snprintf( cmd, sizeof( cmd ), "maps/%s.bsp", uiStatic.bgmaps[bgmapid].Get( ));
 	if( !EngFuncs::FileExists( cmd, true ))
-		return false;
+	{
+		snprintf( cmd, sizeof( cmd ), "maps/%s.pxwm", uiStatic.bgmaps[bgmapid].Get( ));
+		if( !EngFuncs::FileExists( cmd, true ))
+			return false;
+	}
 
 	snprintf( cmd, sizeof( cmd ), "map_background %s\n", uiStatic.bgmaps[bgmapid].Get( ));
 	EngFuncs::ClientCmd( false, cmd );

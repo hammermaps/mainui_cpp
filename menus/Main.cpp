@@ -38,6 +38,30 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define ART_CLOSEBTN_F	"gfx/shell/cls_f"
 #define ART_CLOSEBTN_D	"gfx/shell/cls_d"
 
+// over a live background map the items and the logo need something dark behind them
+class CMenuLivePanel : public CMenuBaseItem
+{
+public:
+	CMenuLivePanel( bool logo ) : m_bLogo( logo )
+	{
+		iFlags |= QMF_INACTIVE;
+	}
+
+	void Draw() override
+	{
+		if( !EngFuncs::GetCvarFloat( "cl_background" ))
+			return;
+
+		if( m_bLogo )
+			UI_DrawPic( m_scPos, m_scSize, uiColorWhite, "gfx/shell/menu_logo.tga", QM_DRAWTRANS );
+		else
+			UI_DrawPic( m_scPos, m_scSize, uiColorWhite, "gfx/shell/menu_panel.tga", QM_DRAWTRANS );
+	}
+
+private:
+	bool m_bLogo;
+};
+
 class CMenuMain: public CMenuFramework
 {
 public:
@@ -61,6 +85,8 @@ private:
 
 	CMenuAnimatedBanner animatedBanner;
 	CMenuMovieBanner movieBanner;
+	CMenuLivePanel	itemPanel { false };
+	CMenuLivePanel	logoPanel { true };
 
 	CMenuPicButton	console;
 	CMenuPicButton	resumeGame;
@@ -286,6 +312,9 @@ void CMenuMain::_Init( void )
 
 	dialog.Link( this );
 
+	// drawn below the items
+	AddItem( itemPanel );
+	AddItem( logoPanel );
 	AddItem( banner );
 	AddItem( console );
 	AddItem( disconnect );
@@ -393,6 +422,11 @@ void CMenuMain::VidInit( bool connected )
 
 	console.SetCoord( hoffset, yoffset );
 	yoffset -= ygap;
+
+	// from the highest visible item down to quit
+	const int top = yoffset + ygap * ( gpGlobals->developer ? 1 : 2 ) - 24;
+	itemPanel.SetRect( hoffset - 36, top, 340, previews_voffset + ygap * 2 + 8 - top );
+	logoPanel.SetRect( uiStatic.width - 500, 80, 440, 440 );
 
 	// now figure out what's visible
 	resumeGame.SetVisibility( connected );

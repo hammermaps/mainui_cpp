@@ -122,6 +122,9 @@ void CMenuBackgroundBitmap::Draw()
 	{
 		if( EngFuncs::GetCvarFloat( "cl_background" ) )
 		{
+			// the main menu darkens only what is behind its items, other pages all of the map
+			if( m_pParent && m_pParent->szName && strcmp( m_pParent->szName, "CMenuMain" ))
+				UI_FillRect( m_scPos, m_scSize, 0xA0000000 );
 			return;
 		}
 
