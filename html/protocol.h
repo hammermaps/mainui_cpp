@@ -10,6 +10,7 @@ as soon as the socket is closed.
 #pragma once
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 
 namespace htmlmenu
@@ -48,6 +49,17 @@ struct message_t
 {
 	uint32_t	type;
 	int32_t		a, b, c;
-	char		text[240];
+	char		text[4096];	// only as long as the string is sent
 };
+
+constexpr size_t MESSAGE_HEADER = 4 * sizeof( uint32_t );
+
+// bytes of a message on the socket
+inline size_t MessageSize( const message_t &message )
+{
+	size_t length = 0;
+	while( length < sizeof( message.text ) - 1 && message.text[length] )
+		length++;
+	return MESSAGE_HEADER + length + 1;
+}
 }

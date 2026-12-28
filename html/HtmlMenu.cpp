@@ -13,6 +13,7 @@ page or a picture from it the usual menu stays. Linux only so far.
 #if defined( __linux__ ) && !defined( __ANDROID__ )
 
 #include "protocol.h"
+#include "HtmlPages.h"
 #include "keydefs.h"
 #include <cerrno>
 #include <csignal>
@@ -61,7 +62,7 @@ namespace
 		message.c = c;
 		if( text )
 			Q_strncpy( message.text, text, sizeof( message.text ));
-		send( html.socket, &message, sizeof( message ), MSG_NOSIGNAL | MSG_DONTWAIT );
+		send( html.socket, &message, MessageSize( message ), MSG_NOSIGNAL | MSG_DONTWAIT );
 	}
 
 	void Stop( void )
@@ -91,6 +92,7 @@ namespace
 		html.ingame = -1;
 		html.visible = true;
 		html.shown = false;
+		HtmlPages_Reset();
 	}
 
 	bool Fail( const char *why )
@@ -177,86 +179,6 @@ namespace
 		return true;
 	}
 
-	// the map behind the menu is not a game
-	bool InGame( void )
-	{
-		return CL_IsActive() && !EngFuncs::GetCvarFloat( "cl_background" );
-	}
-
-	bool IsMapName( const char *name )
-	{
-		if( !*name )
-			return false;
-		for( ; *name; name++ )
-		{
-			if( !isalnum( (unsigned char)*name ) && *name != '_' && *name != '-' )
-				return false;
-		}
-		return true;
-	}
-
-	// which of the maps the page asks about are there
-	void TellMaps( const char *names )
-	{
-		char answer[sizeof( message_t::text )] = "{\"have\":[";
-		while( *names )
-		{
-			char name[64], path[96];
-			const size_t length = strcspn( names, " " );
-			Q_strncpy( name, names, Q_min( length + 1, sizeof( name )));
-			names += length + strspn( names + length, " " );
-			if( !IsMapName( name ))
-				continue;
-
-			snprintf( path, sizeof( path ), "maps/%s.bsp", name );
-			bool found = EngFuncs::FileExists( path );
-			snprintf( path, sizeof( path ), "maps/%s.pxwm", name );
-			found = found || EngFuncs::FileExists( path );
-
-			const size_t used = strlen( answer );
-			if( found && used + strlen( name ) + 6 < sizeof( answer ))
-				snprintf( answer + used, sizeof( answer ) - used, "%s\"%s\"", answer[used - 1] == '[' ? "" : ",", name );
-		}
-		const size_t end = strlen( answer );
-		snprintf( answer + end, sizeof( answer ) - end, "]}" );
-		Send( MSG_STATE, 0, 0, 0, answer );
-	}
-
-	// the page may only do what is listed here
-	void Command( const char *text )
-	{
-		static const char *const menus[] = { "menu_newgame", "menu_loadgame", "menu_multiplayer", "menu_options", "menu_quit" };
-
-		if( !strncmp( text, "play ", 5 ) && IsMapName( text + 5 ))
-		{
-			char command[128];
-			snprintf( command, sizeof( command ), "map %.64s\n", text + 5 );
-			EngFuncs::ClientCmd( false, command );
-			return;
-		}
-		if( !strncmp( text, "have ", 5 ))
-		{
-			TellMaps( text + 5 );
-			return;
-		}
-		if( !strcmp( text, "resume" ) && InGame( ))
-		{
-			UI_CloseMenu();
-			return;
-		}
-		for( const char *menu : menus )
-		{
-			if( !strcmp( text, menu ))
-			{
-				char command[64];
-				snprintf( command, sizeof( command ), "%s\n", menu );
-				EngFuncs::ClientCmd( false, command );
-				return;
-			}
-		}
-		Con_Printf( "html menu: unknown command \"%s\"\n", text );
-	}
-
 	void Receive( void )
 	{
 		message_t message;
@@ -268,12 +190,12 @@ namespace
 				Fail( "the program has ended" );
 				return;
 			}
-			if( size != (ssize_t)sizeof( message ))
+			if( size < (ssize_t)MESSAGE_HEADER )
 				return;
 			if( message.type == MSG_COMMAND )
 			{
-				message.text[sizeof( message.text ) - 1] = 0;
-				Command( message.text );
+				message.text[Q_min( (size_t)size - MESSAGE_HEADER, sizeof( message.text ) - 1 )] = 0;
+				HtmlPages_Command( message.text );
 			}
 		}
 	}
@@ -307,6 +229,17 @@ namespace
 	}
 }
 
+void HtmlSendState( const char *json )
+{
+	Send( MSG_STATE, 0, 0, 0, json );
+}
+
+// the map behind the menu is not a game
+bool HtmlInGame( void )
+{
+	return CL_IsActive() && !EngFuncs::GetCvarFloat( "cl_background" );
+}
+
 void UI_HtmlInit( void )
 {
 	html.enabled = EngFuncs::CvarRegister( "ui_html", "0", FCVAR_ARCHIVE );
@@ -320,6 +253,7 @@ void UI_HtmlShutdown( void )
 
 bool UI_HtmlDraw( bool startPage )
 {
+	const bool before = html.shown;
 	html.shown = false;
 	if( !html.enabled || !html.enabled->value || !EngFuncs::textfuncs.pfnPIC_Create )
 	{
@@ -350,7 +284,11 @@ bool UI_HtmlDraw( bool startPage )
 		Send( MSG_RESIZE, width, height );
 	}
 
-	const int ingame = InGame() ? 1 : 0;
+	// the page starts over when it comes back
+	if( !before && html.sequence )
+		HtmlSendState( "{\"open\":true}" );
+
+	const int ingame = HtmlInGame() ? 1 : 0;
 	if( ingame != html.ingame )
 	{
 		html.ingame = ingame;
@@ -371,6 +309,8 @@ bool UI_HtmlKey( int key, bool down )
 {
 	if( !html.shown )
 		return false;
+	if( HtmlPages_Key( key, down ))
+		return true;
 
 	switch( key )
 	{
@@ -390,6 +330,9 @@ bool UI_HtmlKey( int key, bool down )
 	case K_ENTER: case K_KP_ENTER: case K_A_BUTTON: Send( MSG_KEY, 13, down ); break;
 	case K_ESCAPE: case K_B_BUTTON: case K_START_BUTTON: Send( MSG_KEY, 27, down ); break;
 	case K_BACKSPACE: Send( MSG_KEY, 8, down ); break;
+	case K_DEL: Send( MSG_KEY, 46, down ); break;
+	case K_HOME: Send( MSG_KEY, 36, down ); break;
+	case K_END: Send( MSG_KEY, 35, down ); break;
 	case K_LEFTARROW: case K_DPAD_LEFT: Send( MSG_KEY, 37, down ); break;
 	case K_UPARROW: case K_DPAD_UP: Send( MSG_KEY, 38, down ); break;
 	case K_RIGHTARROW: case K_DPAD_RIGHT: Send( MSG_KEY, 39, down ); break;

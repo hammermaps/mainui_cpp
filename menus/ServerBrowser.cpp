@@ -1903,8 +1903,11 @@ void CMenuServerBrowser::AddServerToList( netadr_t adr, const char *info )
 UI_AddServerToList
 =================
 */
+void UI_AddServerToHtml( netadr_t adr, const char *info );	// html/HtmlPages.cpp
+
 void UI_AddServerToList( netadr_t adr, const char *info )
 {
+	UI_AddServerToHtml( adr, info );
 	if( !menu_internetgames )
 		return;
 
