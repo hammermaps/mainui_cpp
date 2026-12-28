@@ -195,6 +195,33 @@ namespace
 		return true;
 	}
 
+	// which of the maps the page asks about are there
+	void TellMaps( const char *names )
+	{
+		char answer[sizeof( message_t::text )] = "{\"have\":[";
+		while( *names )
+		{
+			char name[64], path[96];
+			const size_t length = strcspn( names, " " );
+			Q_strncpy( name, names, Q_min( length + 1, sizeof( name )));
+			names += length + strspn( names + length, " " );
+			if( !IsMapName( name ))
+				continue;
+
+			snprintf( path, sizeof( path ), "maps/%s.bsp", name );
+			bool found = EngFuncs::FileExists( path );
+			snprintf( path, sizeof( path ), "maps/%s.pxwm", name );
+			found = found || EngFuncs::FileExists( path );
+
+			const size_t used = strlen( answer );
+			if( found && used + strlen( name ) + 6 < sizeof( answer ))
+				snprintf( answer + used, sizeof( answer ) - used, "%s\"%s\"", answer[used - 1] == '[' ? "" : ",", name );
+		}
+		const size_t end = strlen( answer );
+		snprintf( answer + end, sizeof( answer ) - end, "]}" );
+		Send( MSG_STATE, 0, 0, 0, answer );
+	}
+
 	// the page may only do what is listed here
 	void Command( const char *text )
 	{
@@ -203,8 +230,13 @@ namespace
 		if( !strncmp( text, "play ", 5 ) && IsMapName( text + 5 ))
 		{
 			char command[128];
-			snprintf( command, sizeof( command ), "map %s\n", text + 5 );
+			snprintf( command, sizeof( command ), "map %.64s\n", text + 5 );
 			EngFuncs::ClientCmd( false, command );
+			return;
+		}
+		if( !strncmp( text, "have ", 5 ))
+		{
+			TellMaps( text + 5 );
 			return;
 		}
 		if( !strcmp( text, "resume" ) && InGame( ))
@@ -356,7 +388,7 @@ bool UI_HtmlKey( int key, bool down )
 	// windows key codes
 	case K_TAB: Send( MSG_KEY, 9, down ); break;
 	case K_ENTER: case K_KP_ENTER: case K_A_BUTTON: Send( MSG_KEY, 13, down ); break;
-	case K_ESCAPE: case K_B_BUTTON: Send( MSG_KEY, 27, down ); break;
+	case K_ESCAPE: case K_B_BUTTON: case K_START_BUTTON: Send( MSG_KEY, 27, down ); break;
 	case K_BACKSPACE: Send( MSG_KEY, 8, down ); break;
 	case K_LEFTARROW: case K_DPAD_LEFT: Send( MSG_KEY, 37, down ); break;
 	case K_UPARROW: case K_DPAD_UP: Send( MSG_KEY, 38, down ); break;
