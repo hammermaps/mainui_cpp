@@ -58,6 +58,7 @@ def build(bld):
 		'font/*.cpp',
 		'menus/*.cpp',
 		'menus/dynamic/*.cpp',
+		'html/*.cpp',
 		'model/*.cpp',
 		'controls/*.cpp'
 	])

@@ -21,6 +21,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 #include "extdll_menu.h"
 #include "BaseMenu.h"
+#include "html/HtmlMenu.h"
+
+bool UI_IsMainMenuCurrent( void );	// menus/Main.cpp
 #include "PicButton.h"
 #include "keydefs.h"
 #include "Utils.h"
@@ -701,7 +704,10 @@ void UI_UpdateMenu( float flTime )
 		uiStatic.client.Update();
 
 	if( !uiStatic.menu.IsActive( ))
+	{
+		UI_HtmlDraw( false );	// the program stops drawing
 		return;
+	}
 
 	if( !EngFuncs::ClientInGame() && EngFuncs::GetCvarFloat( "cl_background" ) != 0.0f )
 		return;	// don't draw menu while level is loading
@@ -735,6 +741,10 @@ void UI_UpdateMenu( float flTime )
 	uiStatic.background->Draw();
 	uiStatic.enableAlphaFactor = enableAlphaFactor;
 
+	// the HTML page replaces the start page, if it is switched on and ready
+	if( UI_HtmlDraw( UI_IsMainMenuCurrent( )))
+		return;
+
 	uiStatic.menu.Update();
 }
 
@@ -762,6 +772,9 @@ void UI_KeyEvent( int key, int down )
 		down ? uiStatic.client.KeyDownEvent( key ) :
 			uiStatic.client.KeyUpEvent( key );
 
+	if( menuActive && UI_HtmlKey( key, down ))
+		return;
+
 	if( menuActive )
 		down ? uiStatic.menu.KeyDownEvent( key ) :
 			uiStatic.menu.KeyUpEvent( key );
@@ -782,6 +795,9 @@ void UI_CharEvent( int key )
 
 	if( clientActive && !menuActive )
 		uiStatic.client.CharEvent( key );
+
+	if( menuActive && UI_HtmlChar( key ))
+		return;
 
 	if( menuActive )
 		uiStatic.menu.CharEvent( key );
@@ -842,6 +858,9 @@ void UI_MouseMove( int x, int y )
 
 	if( clientActive && !menuActive )
 		uiStatic.client.MouseEvent( x, y );
+
+	if( menuActive && UI_HtmlMouse( uiStatic.cursorX, uiStatic.cursorY ))
+		return;
 
 	if( menuActive )
 		uiStatic.menu.MouseEvent( x, y );
@@ -1200,6 +1219,7 @@ UI_Init
 void UI_Init( void )
 {
 	// register our cvars and commands
+	UI_HtmlInit();
 	ui_showmodels = EngFuncs::CvarRegister( "ui_showmodels", "0", FCVAR_ARCHIVE );
 	ui_show_window_stack = EngFuncs::CvarRegister( "ui_show_window_stack", "0", FCVAR_ARCHIVE );
 	ui_borderclip = EngFuncs::CvarRegister( "ui_borderclip", "0", FCVAR_ARCHIVE );
@@ -1250,6 +1270,8 @@ void UI_Shutdown( void )
 {
 	if( !uiStatic.initialized )
 		return;
+
+	UI_HtmlShutdown();
 
 	for( CMenuEntry *entry = s_pEntries; entry; entry = entry->m_pNext )
 	{

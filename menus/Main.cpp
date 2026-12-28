@@ -469,6 +469,11 @@ void CMenuMain::Think()
 
 ADD_MENU( menu_main, CMenuMain, UI_Main_Menu );
 
+bool UI_IsMainMenuCurrent( void )
+{
+	return menu_main != NULL && uiStatic.menu.Current() == menu_main;
+}
+
 /*
 =================
 UI_QuitDialog_f

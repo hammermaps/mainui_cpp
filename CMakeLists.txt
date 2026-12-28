@@ -36,7 +36,7 @@ endif()
 file(GLOB MAINUI_CONTROLS_SOURCES "controls/*.cpp")
 file(GLOB MAINUI_MENUS_SOURCES "menus/*.cpp" "menus/dynamic/*.cpp")
 file(GLOB MAINUI_FONT_RENDER_SOURCES "font/*.cpp")
-file(GLOB MAINUI_SOURCES "miniutl/*.cpp" "*.cpp")
+file(GLOB MAINUI_SOURCES "miniutl/*.cpp" "html/*.cpp" "*.cpp")
 
 add_library(menu SHARED ${MAINUI_CONTROLS_SOURCES} ${MAINUI_MENUS_SOURCES} ${MAINUI_FONT_RENDER_SOURCES} ${MAINUI_SOURCES})
 
