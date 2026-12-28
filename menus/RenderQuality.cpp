@@ -260,9 +260,10 @@ static const toggle_t g_blastToggles[] =
 	{ "r_blast_dust", "Smoke and earth", 1 },
 	{ "r_blast_ring", "Dust wave on the ground", 1 },
 	{ "r_blast_chunks", "Flying chunks", 1 },
+	{ "r_blast_water", "Under water", 1 },
 	{ "sv_blast_debris", "Pieces which stay", 1 },
 };
-#define NUM_BLAST_TOGGLES	9
+#define NUM_BLAST_TOGGLES	10
 
 static const char *g_blastVariants[] = { "Random", "Fiery", "Earthy", "Column", "Always the same" };
 #define NUM_BLAST_VARIANTS	5
@@ -350,7 +351,7 @@ void CMenuExplosions::_Init()
 	for( int i = 0; i < NUM_BLAST_TOGGLES; i++ )
 	{
 		toggles[i].szName = L( g_blastToggles[i].name );
-		toggles[i].SetCoord( right, 250 + i * 50 );
+		toggles[i].SetCoord( right, 250 + i * 42 );
 		toggles[i].onChanged.pExtra = (void *)&g_blastToggles[i];
 		SET_EVENT_MULTI( toggles[i].onChanged,
 		{
@@ -360,7 +361,7 @@ void CMenuExplosions::_Init()
 	}
 
 	CMenuPicButton *done = AddButton( L( "Done" ), nullptr, PC_DONE, VoidCb( &CMenuExplosions::Hide ));
-	done->SetCoord( right, 710 );
+	done->SetCoord( right, 672 );
 }
 
 void CMenuExplosions::Reload()
