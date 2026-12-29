@@ -42,7 +42,7 @@ struct entity_state_s
 	int		sequence;
 	float		frame;
 	int		colormap;
-	short		skin;
+	int		skin;	// as common/entity_state.h of the engine
 	short		solid;
 	int		effects;
 	float		scale;
