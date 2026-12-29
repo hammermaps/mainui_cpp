@@ -243,6 +243,7 @@ bool HtmlInGame( void )
 void UI_HtmlInit( void )
 {
 	html.enabled = EngFuncs::CvarRegister( "ui_html", "0", FCVAR_ARCHIVE );
+	EngFuncs::CvarRegister( "ui_html_language", "auto", FCVAR_ARCHIVE );
 }
 
 void UI_HtmlShutdown( void )

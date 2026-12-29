@@ -17,6 +17,7 @@ and only the settings of g_settings.
 #include "keydefs.h"
 #include "Utils.h"
 #include "PlayerModelView.h"	// types of the 3D view
+#include "BMPUtils.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -192,9 +193,12 @@ namespace
 		"sensitivity", "m_pitch", "crosshair", "lookspring", "lookstrafe", "look_filter", "sv_aim", "m_rawinput",
 		"joy_enable", "joy_side", "joy_forward", "joy_pitch", "joy_yaw", "osk_enable",
 		"cl_allowdownload", "cl_cmdrate", "cl_updaterate", "rate",
+		"joy_gyro_enable", "joy_gyro_pitch", "joy_gyro_yaw", "joy_gyro_roll",
+		"joy_gyro_pitch_deadzone", "joy_gyro_yaw_deadzone", "joy_gyro_roll_deadzone",
 		// player and server
 		"name", "model", "topcolor", "bottomcolor", "cl_himodels", "voice_modenable", "voice_transmit_scale", "voice_scale",
-		"hostname", "sv_password", "password", "maxplayers", "ui_html",
+		"hostname", "sv_password", "password", "maxplayers", "ui_html", "ui_html_language",
+		"cl_logofile", "cl_logocolor",
 	};
 
 	bool IsSetting( const char *name )
@@ -221,7 +225,8 @@ namespace
 	void Set( const char *line )
 	{
 		char name[64], value[128];
-		if( !Word( line, name, sizeof( name )) || !IsSetting( name ) || !strcmp( name, "r_quality_level" ))
+		if( !Word( line, name, sizeof( name )) || !IsSetting( name ) || !strcmp( name, "r_quality_level" )
+			|| !strncmp( name, "cl_logo", 7 ))
 			return;
 
 		// the rest of the line, without what a config file would take apart
@@ -233,6 +238,32 @@ namespace
 		}
 		value[n] = 0;
 		EngFuncs::CvarSetString( name, value );
+	}
+
+	// ---------------------------------------------------------------- language
+
+	// "auto": German if the game or the system is German
+	const char *Language( void )
+	{
+		const char *chosen = EngFuncs::GetCvarString( "ui_html_language" );
+		if( !strcmp( chosen, "german" ) || !strcmp( chosen, "english" ))
+			return chosen;
+		if( !strcmp( EngFuncs::GetCvarString( "ui_language" ), "german" ))
+			return "german";
+
+		const char *locale = getenv( "LC_ALL" );
+		if( !locale || !*locale )
+			locale = getenv( "LC_MESSAGES" );
+		if( !locale || !*locale )
+			locale = getenv( "LANG" );
+		return locale && !strncmp( locale, "de", 2 ) ? "german" : "english";
+	}
+
+	void TellLanguage( void )
+	{
+		char text[64];
+		snprintf( text, sizeof( text ), "{\"language\":\"%s\"}", Language( ));
+		HtmlSendState( text );
 	}
 
 	// ---------------------------------------------------------------- saved games
@@ -547,6 +578,210 @@ namespace
 		return true;
 	}
 
+	// ---------------------------------------------------------------- spray logo
+
+	// "logos/<name>.<ext>" of an image which is there
+	bool LogoPath( const char *name, char *path, size_t size, bool &png )
+	{
+		if( !IsName( name ) || !stricmp( name, "remapped" ))
+			return false;
+		for( int i = 0; i < 2; i++ )
+		{
+			png = i != 0;
+			snprintf( path, size, "logos/%s.%s", name, png ? "png" : "bmp" );
+			if( EngFuncs::FileExists( path ))
+				return true;
+		}
+		return false;
+	}
+
+	// only logos with a palette take a color
+	bool Colorable( const char *path )
+	{
+		CBMP *bmp = CBMP::LoadFile( path );
+		if( !bmp )
+			return false;
+		const bool palette = bmp->GetBitmapHdr()->bitsPerPixel == 8;
+		delete bmp;
+		return palette;
+	}
+
+	void LogoColor( byte rgb[3] )
+	{
+		int r = 255, g = 255, b = 255;
+		if( sscanf( EngFuncs::GetCvarString( "cl_logocolor" ), "%d %d %d", &r, &g, &b ) != 3 )
+			r = g = b = 255;
+		rgb[0] = bound( 0, r, 255 );
+		rgb[1] = bound( 0, g, 255 );
+		rgb[2] = bound( 0, b, 255 );
+	}
+
+	void TellLogos( void )
+	{
+		int count = 0;
+		char **files = EngFuncs::GetFilesList( "logos/*.*", &count, false );
+		static char names[256][64];
+		int used = 0;
+		for( int i = 0; i < count && used < 256; i++ )
+		{
+			const char *ext = strrchr( files[i], '.' );
+			if( !ext || ( stricmp( ext, ".bmp" ) && stricmp( ext, ".png" )))
+				continue;
+			char name[64];
+			COM_FileBase( files[i], name, sizeof( name ));
+			if( IsName( name ) && stricmp( name, "remapped" ))
+				Q_strncpy( names[used++], name, sizeof( names[0] ));
+		}
+
+		List list( "logos" );
+		for( int i = 0; i < used; i++ )
+		{
+			char path[96];
+			bool png;
+			if( LogoPath( names[i], path, sizeof( path ), png ))
+				list.Add( Object().Text( "name", names[i] ).Number( "colorable", !png && Colorable( path )).Get( ));
+		}
+	}
+
+	// "name" or "name r g b", writes what gets sprayed, as menus/PlayerSetup.cpp
+	void SetLogo( const char *line )
+	{
+		char name[64], path[96];
+		bool png;
+		if( !Word( line, name, sizeof( name )) || !LogoPath( name, path, sizeof( path ), png ))
+			return;
+
+		byte rgb[3];
+		LogoColor( rgb );
+		char word[3][8];
+		if( Word( line, word[0], sizeof( word[0] )) && Word( line, word[1], sizeof( word[1] )) && Word( line, word[2], sizeof( word[2] )))
+		{
+			for( int i = 0; i < 3; i++ )
+				rgb[i] = bound( 0, atoi( word[i] ), 255 );
+		}
+
+		EngFuncs::DeleteFile( "logos/remapped.png" );
+		EngFuncs::DeleteFile( "logos/remapped.bmp" );
+
+		if( png )
+		{
+			int length = 0;
+			void *file = EngFuncs::COM_LoadFile( path, &length );
+			if( !file )
+				return;
+			EngFuncs::COM_SaveFile( "logos/remapped.png", file, length );
+			EngFuncs::COM_FreeFile( file );
+		}
+		else
+		{
+			CBMP *bmp = CBMP::LoadFile( path );
+			if( !bmp )
+				return;
+			if( bmp->GetBitmapHdr()->bitsPerPixel == 8 )
+			{
+				bmp->RemapLogo( 1, rgb );
+				char color[16];
+				snprintf( color, sizeof( color ), "%i %i %i", rgb[0], rgb[1], rgb[2] );
+				EngFuncs::CvarSetString( "cl_logocolor", color );
+			}
+			bmp->Save( "logos/remapped.bmp" );
+			delete bmp;
+		}
+
+		EngFuncs::CvarSetString( "cl_logoext", png ? "png" : "bmp" );
+		EngFuncs::CvarSetString( "cl_logofile", name );
+		EngFuncs::CvarSetValue( "@cl_logoupdate", !EngFuncs::GetCvarFloat( "@cl_logoupdate" ));
+	}
+
+	struct LogoPreview
+	{
+		int x, y, width, height;	// in pixels of the page, width 0: no preview
+		char name[64];			// which one the picture is
+		HIMAGE picture;
+		bool colorable;
+	} g_logo;
+
+	// "x y width height" or "off"
+	void SetLogoPreview( const char *line )
+	{
+		int values[4] = {};
+		char word[16];
+		for( int &value : values )
+		{
+			if( !Word( line, word, sizeof( word )))
+			{
+				g_logo.width = 0;
+				return;
+			}
+			value = atoi( word );
+		}
+		g_logo.x = values[0];
+		g_logo.y = values[1];
+		g_logo.width = values[2];
+		g_logo.height = values[3];
+	}
+
+	void DrawLogo( int pageWidth, int pageHeight )
+	{
+		if( g_logo.width < 16 || g_logo.height < 16 )
+			return;
+
+		const char *name = EngFuncs::GetCvarString( "cl_logofile" );
+		if( strcmp( name, g_logo.name ))
+		{
+			Q_strncpy( g_logo.name, name, sizeof( g_logo.name ));
+			char path[96];
+			bool png;
+			g_logo.picture = 0;
+			if( LogoPath( name, path, sizeof( path ), png ))
+			{
+				g_logo.picture = EngFuncs::PIC_Load( path, 0 );
+				g_logo.colorable = !png && Colorable( path );
+			}
+		}
+		if( !g_logo.picture )
+			return;
+
+		byte rgb[3] = { 255, 255, 255 };
+		if( g_logo.colorable )
+			LogoColor( rgb );
+		EngFuncs::PIC_Set( g_logo.picture, rgb[0], rgb[1], rgb[2] );
+		EngFuncs::PIC_DrawTrans( g_logo.x * ScreenWidth / pageWidth, g_logo.y * ScreenHeight / pageHeight,
+			g_logo.width * ScreenWidth / pageWidth, g_logo.height * ScreenHeight / pageHeight );
+	}
+
+	// ---------------------------------------------------------------- mods
+
+	void TellMods( void )
+	{
+		List list( "mods" );
+		// not every launcher can restart the engine with another game
+		for( int i = 0; EngFuncs::GetCvarFloat( "host_allow_changegame" ) != 0.0f; i++ )
+		{
+			const gameinfo2_t *mod = EngFuncs::GetModInfo( i );
+			if( !mod )
+				break;
+			list.Add( Object().Text( "dir", mod->gamefolder ).Text( "title", mod->title ).Text( "version", mod->version )
+				.Number( "active", !stricmp( mod->gamefolder, gMenu.m_gameinfo.gamefolder )).Get( ));
+		}
+	}
+
+	// only one of the mods the engine lists
+	void SwitchGame( const char *dir )
+	{
+		for( int i = 0; ; i++ )
+		{
+			const gameinfo2_t *mod = EngFuncs::GetModInfo( i );
+			if( !mod )
+				break;
+			if( !strcmp( mod->gamefolder, dir ) && IsName( dir ))
+			{
+				EngFuncs::ClientCmdF( false, "game \"%s\"\n", dir );
+				return;
+			}
+		}
+	}
+
 	// ---------------------------------------------------------------- servers
 
 	double g_asked;	// when the page has asked for servers, 0: not at all
@@ -612,11 +847,15 @@ void HtmlPages_Reset( void )
 	g_grabbed[0] = 0;
 	g_asked = 0.0;
 	g_preview = {};
+	g_logo = {};
 }
 
 void HtmlPages_Draw( int pageWidth, int pageHeight )
 {
-	if( g_preview.width < 16 || g_preview.height < 16 || pageWidth <= 0 || pageHeight <= 0 || !PreparePreview( ))
+	if( pageWidth <= 0 || pageHeight <= 0 )
+		return;
+	DrawLogo( pageWidth, pageHeight );
+	if( g_preview.width < 16 || g_preview.height < 16 || !PreparePreview( ))
 		return;
 
 	ref_viewpass_t view = {};
@@ -691,11 +930,28 @@ void HtmlPages_Command( const char *text )
 	auto is = [&]( const char *name ) { return !strcmp( verb, name ); };
 
 	if( is( "have" ))
+	{
+		TellLanguage();	// the first thing a page asks
 		TellHave( rest );
+	}
 	else if( is( "cvars" ))
 		TellSettings( rest );
 	else if( is( "set" ))
+	{
 		Set( rest );
+		if( !strncmp( rest, "ui_html_language ", 17 ))
+			TellLanguage();
+	}
+	else if( is( "logos" ))
+		TellLogos();
+	else if( is( "logo" ))
+		SetLogo( rest );
+	else if( is( "logopreview" ))
+		SetLogoPreview( rest );
+	else if( is( "mods" ))
+		TellMods();
+	else if( is( "game" ))
+		SwitchGame( rest );
 	else if( is( "apply" ))
 		Run( "host_writeconfig\n" );
 	else if( is( "resume" ) && HtmlInGame( ))
@@ -770,12 +1026,6 @@ void HtmlPages_Command( const char *text )
 		Connect( rest );
 	else if( is( "host" ))
 		Host( rest );
-	else if( is( "menu_options" ) || is( "menu_multiplayer" ) || is( "menu_loadgame" ) || is( "menu_touch" ))
-	{
-		char command[64];
-		snprintf( command, sizeof( command ), "%s\n", verb );
-		Run( command );
-	}
 	else Con_Printf( "html menu: unknown command \"%s\"\n", text );
 }
 
