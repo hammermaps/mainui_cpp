@@ -16,6 +16,7 @@ and only the settings of g_settings.
 #include "protocol.h"
 #include "keydefs.h"
 #include "Utils.h"
+#include "PlayerModelView.h"	// types of the 3D view
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -478,6 +479,74 @@ namespace
 		}
 	}
 
+	// ---------------------------------------------------------------- player model
+
+	// The page leaves a box free and tells where it is, the engine draws the model into it.
+	struct Preview
+	{
+		int x, y, width, height;	// in pixels of the page, width 0: no preview
+		float yaw;
+		char model[64];			// which one the entity has
+		cl_entity_t *entity;
+	} g_preview;
+
+	// "x y width height yaw" or "off"
+	void SetPreview( const char *line )
+	{
+		int values[5] = {};
+		char word[16];
+		for( int &value : values )
+		{
+			if( !Word( line, word, sizeof( word )))
+			{
+				g_preview.width = 0;
+				g_preview.model[0] = 0;
+				return;
+			}
+			value = atoi( word );
+		}
+		g_preview.x = values[0];
+		g_preview.y = values[1];
+		g_preview.width = values[2];
+		g_preview.height = values[3];
+		g_preview.yaw = values[4];
+	}
+
+	bool PreparePreview( void )
+	{
+		const char *model = EngFuncs::GetCvarString( "model" );
+		if( !IsName( model ))
+			return false;
+		if( !strcmp( model, g_preview.model ))
+			return g_preview.entity != nullptr;
+
+		Q_strncpy( g_preview.model, model, sizeof( g_preview.model ));
+		g_preview.entity = nullptr;
+
+		char path[192];
+		snprintf( path, sizeof( path ), "models/player/%s/%s.mdl", model, model );
+		cl_entity_t *entity = EngFuncs::GetPlayerModel();
+		if( !entity || !EngFuncs::FileExists( path ))
+			return false;
+
+		// as controls/PlayerModelView.cpp
+		memset( entity, 0, sizeof( cl_entity_t ));
+		entity->curstate.number = 1;	// draw with the colors of the player
+		// animtime stays 0: the menu has its own clock, a running game has another one
+		entity->curstate.sequence = 1;
+		entity->curstate.scale = 1.0f;
+		entity->curstate.framerate = 1.0f;
+		entity->curstate.effects = EF_FULLBRIGHT;
+		entity->curstate.rendermode = kRenderNormal;
+		entity->curstate.renderamt = 255;
+		for( int i = 0; i < 4; i++ )
+			entity->curstate.controller[i] = entity->latched.prevcontroller[i] = 127;
+		entity->player = true;
+		EngFuncs::SetModel( entity, path );
+		g_preview.entity = entity;
+		return true;
+	}
+
 	// ---------------------------------------------------------------- servers
 
 	double g_asked;	// when the page has asked for servers, 0: not at all
@@ -542,6 +611,32 @@ void HtmlPages_Reset( void )
 {
 	g_grabbed[0] = 0;
 	g_asked = 0.0;
+	g_preview = {};
+}
+
+void HtmlPages_Draw( int pageWidth, int pageHeight )
+{
+	if( g_preview.width < 16 || g_preview.height < 16 || pageWidth <= 0 || pageHeight <= 0 || !PreparePreview( ))
+		return;
+
+	ref_viewpass_t view = {};
+	view.viewport[0] = g_preview.x * ScreenWidth / pageWidth;
+	view.viewport[1] = g_preview.y * ScreenHeight / pageHeight;
+	view.viewport[2] = g_preview.width * ScreenWidth / pageWidth;
+	view.viewport[3] = g_preview.height * ScreenHeight / pageHeight;
+	view.fov_x = 40.0f;
+	const float distance = view.viewport[2] / tan( DEG2RAD( view.fov_x ) * 0.5f );
+	view.fov_y = RAD2DEG( atan( view.viewport[3] / distance )) * 2;
+
+	cl_entity_t *entity = g_preview.entity;
+	entity->origin[0] = entity->curstate.origin[0] = 45.0f / tan( DEG2RAD( view.fov_y / 2.0f ));
+	entity->origin[2] = entity->curstate.origin[2] = 2.0f;
+	entity->angles[1] = entity->curstate.angles[1] = g_preview.yaw;
+	entity->curstate.body = 0;	// set anew by cl_himodels
+
+	EngFuncs::ClearScene();
+	EngFuncs::CL_CreateVisibleEntity( ET_NORMAL, entity );
+	EngFuncs::RenderScene( &view );
 }
 
 bool HtmlPages_Key( int key, bool down )
@@ -665,6 +760,8 @@ void HtmlPages_Command( const char *text )
 		EngFuncs::EnableTextInput( atoi( rest ) != 0 );
 	else if( is( "models" ))
 		TellModels();
+	else if( is( "preview" ))
+		SetPreview( rest );
 	else if( is( "maps" ))
 		TellMapList();
 	else if( is( "servers" ))

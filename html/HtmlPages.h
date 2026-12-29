@@ -16,3 +16,5 @@ void HtmlPages_Command( const char *text );
 // true: the key is taken as the new binding of an action
 bool HtmlPages_Key( int key, bool down );
 void HtmlPages_Reset( void );
+// each frame after the picture of the page, whose size is given
+void HtmlPages_Draw( int pageWidth, int pageHeight );

@@ -301,6 +301,7 @@ bool UI_HtmlDraw( bool startPage )
 
 	EngFuncs::PIC_Set( html.image, 255, 255, 255, 255 );
 	EngFuncs::PIC_DrawTrans( 0, 0, ScreenWidth, ScreenHeight );
+	HtmlPages_Draw( html.width, html.height );
 	html.shown = true;
 	return true;
 }
