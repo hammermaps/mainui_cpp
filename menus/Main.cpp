@@ -62,6 +62,16 @@ private:
 	bool m_bLogo;
 };
 
+// an entry of resource/GameMenu.res, as the Steam games bring it
+struct gameMenuEntry_t
+{
+	char label[128];
+	char command[128];
+	bool onlyInGame, notSingle, notMulti;
+};
+
+#define MAX_GAME_MENU_ENTRIES 24
+
 class CMenuMain: public CMenuFramework
 {
 public:
@@ -82,6 +92,19 @@ private:
 	void DisconnectDialogCb();
 	void HazardCourseDialogCb();
 	void HazardCourseCb();
+
+	bool LoadGameMenu();
+	void AddGameMenuEntry( const gameMenuEntry_t &entry );
+	void GameMenuCb( void *pExtra );
+	void VidInitGameMenu( bool connected );
+
+	// the menu of the game's resource folder instead of the buttons of the WON menu
+	gameMenuEntry_t m_entries[MAX_GAME_MENU_ENTRIES];
+	CMenuAction m_actions[MAX_GAME_MENU_ENTRIES];
+	CMenuAction m_title;
+	int m_numEntries;
+	bool bGameMenu;
+	bool bAnimatedTitle;
 
 	CMenuAnimatedBanner animatedBanner;
 	CMenuMovieBanner movieBanner;
@@ -172,6 +195,156 @@ bool CMenuMain::KeyDown( int key )
 		return true;
 	}
 	return CMenuFramework::KeyDown( key );
+}
+
+/*
+=================
+CMenuMain::LoadGameMenu
+
+resource/GameMenu.res, false if there is none: then the WON menu is built
+=================
+*/
+void CMenuMain::AddGameMenuEntry( const gameMenuEntry_t &entry )
+{
+	static const char *const known[] =
+	{
+		"ResumeGame", "Disconnect", "OpenNewGameDialog", "OpenLoadGameDialog", "OpenSaveGameDialog",
+		"OpenServerBrowser", "OpenCreateMultiplayerGameDialog", "OpenChangeGameDialog", "OpenOptionsDialog", "Quit",
+	};
+
+	bool usable = !strnicmp( entry.command, "engine ", 7 );
+	for( const char *command : known )
+		usable = usable || !stricmp( entry.command, command );
+
+	// what there is no dialog for is left out
+	if( !usable || !entry.label[0] || m_numEntries >= MAX_GAME_MENU_ENTRIES )
+		return;
+	if( !stricmp( entry.command, "OpenChangeGameDialog" ) && !bCustomGame )
+		return;
+
+	m_entries[m_numEntries++] = entry;
+}
+
+bool CMenuMain::LoadGameMenu()
+{
+	// our own game has its own menu and must not take the one of its base game
+	const bool ownFileOnly = !stricmp( gMenu.m_gameinfo.gamefolder, "primext" );
+	if( !EngFuncs::FileExists( "resource/GameMenu.res", ownFileOnly ))
+		return false;
+
+	char *file = (char *)EngFuncs::COM_LoadFile( "resource/GameMenu.res" );
+	if( !file )
+		return false;
+
+	char key[128], value[128];
+	char *data = file;
+	int depth = 0;
+	gameMenuEntry_t entry = {};
+	m_numEntries = 0;
+
+	// "GameMenu" { "1" { "label" "..." "command" "..." } ... }
+	while(( data = EngFuncs::COM_ParseFile( data, key, sizeof( key ))) != nullptr )
+	{
+		if( !strcmp( key, "{" ))
+		{
+			if( ++depth == 2 )
+				entry = {};
+		}
+		else if( !strcmp( key, "}" ))
+		{
+			if( depth-- == 2 )
+				AddGameMenuEntry( entry );
+		}
+		else if( depth == 2 )
+		{
+			if(( data = EngFuncs::COM_ParseFile( data, value, sizeof( value ))) == nullptr )
+				break;
+
+			if( !stricmp( key, "label" ))
+				Q_strncpy( entry.label, value, sizeof( entry.label ));
+			else if( !stricmp( key, "command" ))
+				Q_strncpy( entry.command, value, sizeof( entry.command ));
+			else if( !stricmp( key, "OnlyInGame" ))
+				entry.onlyInGame = atoi( value ) != 0;
+			else if( !stricmp( key, "notsingle" ))
+				entry.notSingle = atoi( value ) != 0;
+			else if( !stricmp( key, "notmulti" ))
+				entry.notMulti = atoi( value ) != 0;
+		}
+	}
+	EngFuncs::COM_FreeFile( file );
+
+	if( !m_numEntries )
+		return false;
+
+	// a mod without this entry would not let you get back
+	bool changeGame = false;
+	for( int i = 0; i < m_numEntries; i++ )
+		changeGame = changeGame || !stricmp( m_entries[i].command, "OpenChangeGameDialog" );
+
+	if( bCustomGame && !changeGame && m_numEntries < MAX_GAME_MENU_ENTRIES )
+	{
+		gameMenuEntry_t change = {};
+		Q_strncpy( change.label, "#GameUI_GameMenu_ChangeGame", sizeof( change.label ));
+		Q_strncpy( change.command, "OpenChangeGameDialog", sizeof( change.command ));
+
+		// before the last one, which quits
+		m_entries[m_numEntries] = m_entries[m_numEntries - 1];
+		m_entries[m_numEntries - 1] = change;
+		m_numEntries++;
+	}
+	return true;
+}
+
+void CMenuMain::GameMenuCb( void *pExtra )
+{
+	const char *command = (const char *)pExtra;
+
+	if( !stricmp( command, "ResumeGame" ))
+		UI_CloseMenu();
+	else if( !stricmp( command, "Disconnect" ))
+		DisconnectDialogCb();
+	else if( !stricmp( command, "OpenNewGameDialog" ))
+		UI_NewGame_Menu();
+	else if( !stricmp( command, "OpenLoadGameDialog" ))
+		UI_LoadGame_Menu();
+	else if( !stricmp( command, "OpenSaveGameDialog" ))
+		UI_SaveGame_Menu();
+	else if( !stricmp( command, "OpenServerBrowser" ))
+		UI_MultiPlayer_Menu();
+	else if( !stricmp( command, "OpenCreateMultiplayerGameDialog" ))
+		UI_CreateGame_Menu();
+	else if( !stricmp( command, "OpenChangeGameDialog" ))
+		UI_CustomGame_Menu();
+	else if( !stricmp( command, "OpenOptionsDialog" ))
+		UI_Options_Menu();
+	else if( !stricmp( command, "Quit" ))
+		QuitDialogCb();
+	else if( !strnicmp( command, "engine ", 7 ))
+		EngFuncs::ClientCmdF( false, "%s\n", command + 7 );
+}
+
+void CMenuMain::VidInitGameMenu( bool connected )
+{
+	const bool single = gpGlobals->maxClients < 2;
+	const int left = 72, height = 40;
+	int y = 768 - 96;
+
+	// from the bottom up, as the file lists them top down
+	for( int i = m_numEntries - 1; i >= 0; i-- )
+	{
+		const gameMenuEntry_t &entry = m_entries[i];
+		const bool visible = !( entry.onlyInGame && !connected )
+			&& !( connected && single && entry.notSingle ) && !( connected && !single && entry.notMulti );
+
+		// hidden ones get a size too: an action without one keeps measuring its text
+		m_actions[i].SetRect( left, y, 420, height );
+		m_actions[i].SetVisibility( visible );
+		if( visible )
+			y -= height;
+	}
+
+	m_title.SetRect( left, y - 40, 900, 64 );
 }
 
 /*
@@ -300,10 +473,14 @@ void CMenuMain::_Init( void )
 		newGame.SetGrayed( true );
 	}
 
+	bAnimatedTitle = false;
 	if( FBitSet( gMenu.m_gameinfo.flags, GFL_ANIMATED_TITLE ))
 	{
 		if( !uiStatic.lowmemory && animatedBanner.TryLoad())
+		{
 			AddItem( animatedBanner );
+			bAnimatedTitle = true;
+		}
 	}
 	else
 	{
@@ -311,6 +488,43 @@ void CMenuMain::_Init( void )
 	}
 
 	dialog.Link( this );
+
+	bGameMenu = LoadGameMenu();
+	if( bGameMenu )
+	{
+		if( !bAnimatedTitle && !EngFuncs::FileExists( "media/logo.avi", true ))
+		{
+			m_title.szName = gMenu.m_gameinfo.title;
+			m_title.iFlags |= QMF_INACTIVE | QMF_DROPSHADOW;
+			m_title.SetCharSize( QM_BIGFONT );
+			AddItem( m_title );
+		}
+
+		const bool noGameDll = !EngFuncs::CheckGameDll();
+		for( int i = 0; i < m_numEntries; i++ )
+		{
+			const gameMenuEntry_t &entry = m_entries[i];
+			CMenuAction &action = m_actions[i];
+
+			// no help texts: the items of this list leave no room for them
+			action.SetNameAndStatus( L( entry.label ), nullptr );
+			action.iFlags |= QMF_DROPSHADOW;
+			action.eFocusAnimation = QM_HIGHLIGHTIFFOCUS;
+			action.eTextAlignment = QM_LEFT;
+			action.colorBase = uiColorWhite;
+			action.onReleased = MenuCb( &CMenuMain::GameMenuCb );
+			action.onReleased.pExtra = (void *)entry.command;
+
+			if( noGameDll && ( strstr( entry.command, "NewGame" ) || strstr( entry.command, "LoadGame" ) || strstr( entry.command, "SaveGame" )))
+				action.SetGrayed( true );
+			AddItem( action );
+		}
+
+		AddItem( console );
+		AddItem( minimizeBtn );
+		AddItem( quitButton );
+		return;
+	}
 
 	// drawn below the items
 	AddItem( itemPanel );
@@ -363,6 +577,13 @@ void CMenuMain::VidInit( bool connected )
 	// statically positioned items
 	minimizeBtn.SetRect( uiStatic.width - 72, 13, 32, 32 );
 	quitButton.SetRect( uiStatic.width - 36, 13, 32, 32 );
+
+	if( bGameMenu )
+	{
+		console.SetCoord( 72, 40 );
+		VidInitGameMenu( connected );
+		return;
+	}
 
 	previews.SetCoord( hoffset, previews_voffset );
 	quit.SetCoord( hoffset, previews_voffset + ygap );

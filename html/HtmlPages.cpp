@@ -762,7 +762,8 @@ namespace
 			if( !mod )
 				break;
 			list.Add( Object().Text( "dir", mod->gamefolder ).Text( "title", mod->title ).Text( "version", mod->version )
-				.Number( "active", !stricmp( mod->gamefolder, gMenu.m_gameinfo.gamefolder )).Get( ));
+				.Number( "active", !stricmp( mod->gamefolder, gMenu.m_gameinfo.gamefolder ))
+				.Number( "missing", ( mod->flags & GFL_NO_LIBRARIES ) != 0 ).Get( ));
 		}
 	}
 

@@ -30,7 +30,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 enum
 {
-	COLUMN_TYPE = 0,
+	COLUMN_ICON = 0,
+	COLUMN_TYPE,
 	COLUMN_NAME,
 	COLUMN_VER,
 	COLUMN_SIZE,
@@ -44,7 +45,9 @@ struct mod_t
 	char name[32];
 	char ver[32];
 	char size[32];
+	char icon[96];		// name of the loaded picture, empty: the game brings none
 	uint64_t bytes;
+	bool missing;		// no libraries for this engine
 
 	int TypeCmp( const mod_t &other ) const
 	{
@@ -79,18 +82,46 @@ struct mod_t
 #undef GENERATE_COMPAR_FN
 };
 
+// game.tga of another game is outside of the file system of this one
+static void LoadGameIcon( mod_t &mod )
+{
+	char path[160];
+	static byte data[512 * 1024];
+
+	mod.icon[0] = 0;
+	snprintf( path, sizeof( path ), "%s/game.tga", mod.dir );
+
+	// the engine runs in its root directory
+	FILE *file = fopen( path, "rb" );
+	if( !file )
+		return;
+	const int length = (int)fread( data, 1, sizeof( data ), file );
+	fclose( file );
+	if( length <= 18 || length >= (int)sizeof( data ))
+		return;
+
+	snprintf( mod.icon, sizeof( mod.icon ), "#gameicon_%s.tga", mod.dir );
+	if( !EngFuncs::PIC_Load( mod.icon, data, length ))
+		mod.icon[0] = 0;
+}
+
 class CMenuModListModel : public CMenuBaseModel
 {
 public:
 	CMenuModListModel() :  m_iSortingColumn(COLUMN_NAME) {}
 
 	void Update() override;
-	int GetColumns() const override { return 4; }
+	int GetColumns() const override { return 5; }
+	ECellType GetCellType( int line, int column ) override
+	{
+		return column == COLUMN_ICON && mods[line].icon[0] ? CELL_IMAGE_TRANS : CELL_TEXT;
+	}
 	int GetRows() const override { return mods.Count(); }
 	const char *GetCellText( int line, int column ) override
 	{
 		switch (column)
 		{
+		case COLUMN_ICON: return mods[line].icon;
 		case COLUMN_TYPE: return mods[line].type;
 		case COLUMN_NAME: return mods[line].name;
 		case COLUMN_VER: return mods[line].ver;
@@ -153,7 +184,7 @@ void CMenuCustomGame::UpdateExtras( )
 		return;
 
 	load->onReleased.pExtra = modListModel.mods[i].dir;
-	load->SetGrayed( !stricmp( modListModel.mods[i].dir, gMenu.m_gameinfo.gamefolder ) );
+	load->SetGrayed( modListModel.mods[i].missing || !stricmp( modListModel.mods[i].dir, gMenu.m_gameinfo.gamefolder ) );
 
 	go2url->onReleased.pExtra = modListModel.mods[i].webSite;
 	go2url->SetGrayed( modListModel.mods[i].webSite[0] == 0 );
@@ -196,10 +227,15 @@ void CMenuModListModel::Update( void )
 		}
 		else Q_strncpy( mod.name, gi->title, sizeof( mod.name ));
 
+		mod.missing = FBitSet( gi->flags, GFL_NO_LIBRARIES );
+		LoadGameIcon( mod );
+
 		mod.bytes = gi->size;
 		if( gi->size > 0 )
 			Q_strncpy( mod.size, Q_memprint( gi->size ), sizeof( mod.size ));
 		else Q_strncpy( mod.size, "0.0 Mb", sizeof( mod.size ));
+		if( mod.missing )
+			Q_strncpy( mod.size, "32 bit", sizeof( mod.size ));
 
 		mods.AddToTail( mod );
 	}
@@ -254,10 +290,11 @@ void CMenuCustomGame::_Init( void )
 	AddButton( L( "Done" ), nullptr, PC_DONE, VoidCb( &CMenuCustomGame::Hide ) );
 
 	modList.onChanged = VoidCb( &CMenuCustomGame::UpdateExtras );
-	modList.SetupColumn( 0, L( "GameUI_Type" ), 0.20f );
-	modList.SetupColumn( 1, L( "Name" ), 0.50f );
-	modList.SetupColumn( 2, L( "Ver" ),  0.15f );
-	modList.SetupColumn( 3, L( "Size" ), 0.15f );
+	modList.SetupColumn( COLUMN_ICON, "", 0.08f );
+	modList.SetupColumn( COLUMN_TYPE, L( "GameUI_Type" ), 0.17f );
+	modList.SetupColumn( COLUMN_NAME, L( "Name" ), 0.47f );
+	modList.SetupColumn( COLUMN_VER, L( "Ver" ),  0.14f );
+	modList.SetupColumn( COLUMN_SIZE, L( "Size" ), 0.14f );
 	modList.SetModel( &modListModel );
 	modList.bAllowSorting = true;
 	modList.SetRect( 360, 230, -20, 465 );
