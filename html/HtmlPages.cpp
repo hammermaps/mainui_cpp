@@ -197,7 +197,7 @@ namespace
 		"joy_gyro_pitch_deadzone", "joy_gyro_yaw_deadzone", "joy_gyro_roll_deadzone",
 		// player and server
 		"name", "model", "topcolor", "bottomcolor", "cl_himodels", "voice_modenable", "voice_transmit_scale", "voice_scale",
-		"hostname", "sv_password", "password", "maxplayers", "ui_html", "ui_html_language",
+		"hostname", "sv_password", "password", "maxplayers", "ui_html", "ui_html_language", "ui_language", "ui_voice_language",
 		"cl_logofile", "cl_logocolor",
 	};
 
@@ -940,7 +940,9 @@ void HtmlPages_Command( const char *text )
 	else if( is( "set" ))
 	{
 		Set( rest );
-		if( !strncmp( rest, "ui_html_language ", 17 ))
+		if( !strncmp( rest, "ui_language ", 12 ) || !strncmp( rest, "ui_voice_language ", 18 ))
+			Run( "fs_rescan\n" );
+		if( !strncmp( rest, "ui_html_language ", 17 ) || !strncmp( rest, "ui_language ", 12 ))
 			TellLanguage();
 	}
 	else if( is( "logos" ))
