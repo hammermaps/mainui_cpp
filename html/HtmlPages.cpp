@@ -192,7 +192,7 @@ namespace
 		// mouse, gamepad, game
 		"sensitivity", "m_pitch", "crosshair", "lookspring", "lookstrafe", "look_filter", "sv_aim", "m_rawinput",
 		"joy_enable", "joy_side", "joy_forward", "joy_pitch", "joy_yaw", "osk_enable",
-		"cl_allowdownload", "cl_cmdrate", "cl_updaterate", "rate",
+		"cl_allowdownload", "cl_cmdrate", "cl_updaterate", "rate", "cl_keypad_hint", "skill",
 		"joy_gyro_enable", "joy_gyro_pitch", "joy_gyro_yaw", "joy_gyro_roll",
 		"joy_gyro_pitch_deadzone", "joy_gyro_yaw_deadzone", "joy_gyro_roll_deadzone",
 		// player and server

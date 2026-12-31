@@ -45,6 +45,7 @@ private:
 	CMenuSpinControl	maxFPS;
 	//CMenuCheckBox	hand;
 	CMenuCheckBox	allowDownload;
+	CMenuCheckBox	keypadHint;
 	CMenuPicButton	allowConsole;
 
 	CMenuSpinControl	cmdrate, updaterate, rate;
@@ -77,6 +78,7 @@ void CMenuGameOptions::SaveCb()
 	maxFPS.WriteCvar();
 	//hand.WriteCvar();
 	allowDownload.WriteCvar();
+	keypadHint.WriteCvar();
 	cmdrate.WriteCvar();
 	updaterate.WriteCvar();
 	rate.WriteCvar();
@@ -89,6 +91,7 @@ void CMenuGameOptions::Restore()
 	maxFPS.DiscardChanges();
 	//hand.DiscardChanges();
 	allowDownload.DiscardChanges();
+	keypadHint.DiscardChanges();
 	cmdrate.DiscardChanges();
 	updaterate.DiscardChanges();
 	rate.DiscardChanges();
@@ -120,6 +123,13 @@ void CMenuGameOptions::_Init( void )
 	allowDownload.SetNameAndStatus( L( "Allow download" ), L( "Allow download of files from servers" ) );
 	allowDownload.LinkCvar( "cl_allowdownload" );
 	allowDownload.SetCoord( 360, 315 );
+
+	// the game never tells a code on "hard"
+	keypadHint.SetNameAndStatus( L( "Show a found code at keypads" ), L( "Not available on hard" ));
+	keypadHint.LinkCvar( "cl_keypad_hint" );
+	keypadHint.SetCoord( 360, 415 );
+	if( (int)EngFuncs::GetCvarFloat( "skill" ) == 3 )
+		keypadHint.iFlags |= QMF_GRAYED;
 
 	allowConsole.SetNameAndStatus( L( "Enable developer console" ), L( "Turns on console when engine was run without -console or -dev parameter" ));
 	allowConsole.SetCoord( 360, 365 );
@@ -180,6 +190,7 @@ void CMenuGameOptions::_Init( void )
 
 	AddItem( allowDownload );
 	AddItem( allowConsole );
+	AddItem( keypadHint );
 	AddItem( cmdrate );
 	AddItem( updaterate );
 	AddItem( rate );
