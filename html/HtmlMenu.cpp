@@ -4,7 +4,7 @@ Copyright (C) 2026 PrimeXT contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 
 cefmenu/cefmenu next to the engine draws <gamedir>/ui/html/menu.html into shared
-memory, see protocol.h. Switched on with ui_html 1. Without the program, the
+memory, see protocol.h. On by default (ui_html 1). Without the program, the
 page or a picture from it the usual menu stays. Linux only so far.
 */
 #include "BaseMenu.h"
@@ -242,7 +242,7 @@ bool HtmlInGame( void )
 
 void UI_HtmlInit( void )
 {
-	html.enabled = EngFuncs::CvarRegister( "ui_html", "0", FCVAR_ARCHIVE );
+	html.enabled = EngFuncs::CvarRegister( "ui_html", "1", FCVAR_ARCHIVE );
 	EngFuncs::CvarRegister( "ui_html_language", "auto", FCVAR_ARCHIVE );
 }
 
