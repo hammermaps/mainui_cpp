@@ -69,6 +69,7 @@ static const toggle_t g_toggles[] =
 #define NUM_TOGGLES	9
 
 void UI_Explosions_Menu( void );
+void UI_RenderDetails_Menu( void );
 
 class CMenuRenderQuality : public CMenuFramework
 {
@@ -238,7 +239,10 @@ void CMenuRenderQuality::_Init()
 	done->SetCoord( right, 710 );
 
 	CMenuPicButton *explosions = AddButton( L( "Explosions" ), nullptr, PC_ADV_CONTROLS, UI_Explosions_Menu );
-	explosions->SetCoord( left, 720 );
+	explosions->SetCoord( left, 690 );
+
+	CMenuPicButton *details = AddButton( L( "Graphics details" ), nullptr, PC_ADV_CONTROLS, UI_RenderDetails_Menu );
+	details->SetCoord( left, 732 );
 }
 
 void CMenuRenderQuality::Reload()
@@ -379,6 +383,163 @@ void CMenuExplosions::Reload()
 }
 
 ADD_MENU( menu_explosions, CMenuExplosions, UI_Explosions_Menu );
+
+// ---- textures, materials and effects which the levels leave alone or only set roughly
+
+static const choice_t g_detailChoices[] =
+{
+	{ "gl_anisotropy", "Anisotropic filtering", 4, { 1, 4, 8, 16 }, { "Off", "4x", "8x", "16x" } },
+	{ "r_model_shadows", "Shadows of figures", 4, { 0, 6, 12, 16 }, { "Off", "Few", "Medium", "Many" } },
+	{ "r_npc_flashlights", "Lamps of soldiers", 4, { 0, 2, 4, 8 }, { "Off", "2", "4", "8" } },
+	{ "r_weather_particles", "Rain and snow", 3, { 0.35f, 0.7f, 1.0f }, { "Low", "Medium", "High" } },
+};
+#define NUM_DETAIL_CHOICES	4
+
+static const toggle_t g_detailToggles[] =
+{
+	{ "fs_mount_hd", "HD content (after restart)", 1 },
+	{ "r_texture_lazy", "Load HD textures when seen", 1 },
+	{ "r_shader_precache", "Prepare shaders at start", 1 },
+	{ "gl_bump", "Normal maps", 1 },
+	{ "gl_specular", "Highlights", 1 },
+	{ "r_baked_relief", "Relief in the map light", 1 },
+	{ "r_cubemap_reflection", "Reflections", 1 },
+	{ "gl_hdr", "HDR", 1 },
+	{ "gl_msaa", "Anti-aliasing", 1 },
+	{ "r_weather_surfaces", "Wet and snowy surfaces", 1 },
+	{ "r_weather_lens", "Drops on the view", 1 },
+};
+#define NUM_DETAIL_TOGGLES	11
+
+// r_relief_default which the slider calls 100 percent
+#define RELIEF_NORMAL	0.06f
+
+class CMenuRenderDetails : public CMenuFramework
+{
+public:
+	CMenuRenderDetails() : CMenuFramework( "CMenuRenderDetails" ), currentRelief( 100 ) { }
+
+private:
+	void _Init() override;
+	void Reload() override;
+	void SetRelief();
+	void SetChoice( int index );
+	void SetToggle( int index );
+	void UpdateName();
+
+	CMenuSlider	relief;
+	CMenuSpinControl	choices[NUM_DETAIL_CHOICES];
+	CMenuCheckBox	toggles[NUM_DETAIL_TOGGLES];
+	const char	*choiceLabels[NUM_DETAIL_CHOICES][4];
+	char		reliefName[128];
+	int		currentRelief;	// percent
+};
+
+void CMenuRenderDetails::UpdateName()
+{
+	snprintf( reliefName, sizeof( reliefName ), "%s: %i %%", L( "Relief depth" ), currentRelief );
+}
+
+void CMenuRenderDetails::SetRelief()
+{
+	const int wanted = (int)( relief.GetCurrentValue() + 0.5f );
+
+	// a value from the console stays until the slider is moved
+	if( wanted == currentRelief )
+		return;
+
+	currentRelief = wanted;
+	EngFuncs::CvarSetValue( "r_relief_default", RELIEF_NORMAL * wanted / 100.0f );
+	UpdateName();
+}
+
+void CMenuRenderDetails::SetChoice( int index )
+{
+	const choice_t &choice = g_detailChoices[index];
+	const int selected = bound( 0, (int)choices[index].GetCurrentValue(), choice.count - 1 );
+
+	EngFuncs::CvarSetValue( choice.cvar, choice.values[selected] );
+}
+
+void CMenuRenderDetails::SetToggle( int index )
+{
+	EngFuncs::CvarSetValue( g_detailToggles[index].cvar, toggles[index].bChecked ? g_detailToggles[index].on : 0.0f );
+}
+
+void CMenuRenderDetails::_Init()
+{
+	const int left = 72, right = 460;
+
+	banner.SetPicture( ART_BANNER );
+	AddItem( banner );
+
+	relief.szName = reliefName;
+	relief.SetCoord( left, 260 );
+	relief.size.w = 300;
+	relief.Setup( 0, 200, 10 );
+	relief.onChanged = VoidCb( &CMenuRenderDetails::SetRelief );
+	AddItem( relief );
+
+	for( int i = 0; i < NUM_DETAIL_CHOICES; i++ )
+	{
+		for( int j = 0; j < g_detailChoices[i].count; j++ )
+			choiceLabels[i][j] = L( g_detailChoices[i].labels[j] );
+
+		choices[i].szName = L( g_detailChoices[i].name );
+		choices[i].Setup( new CStringArrayModel( choiceLabels[i], g_detailChoices[i].count ));
+		choices[i].SetRect( left, 332 + i * 78, 300, 32 );
+		choices[i].onChanged.pExtra = (void *)&g_detailChoices[i];
+		SET_EVENT_MULTI( choices[i].onChanged,
+		{
+			((CMenuRenderDetails *)pSelf->Parent())->SetChoice( (const choice_t *)pExtra - g_detailChoices );
+		});
+		AddItem( choices[i] );
+	}
+
+	for( int i = 0; i < NUM_DETAIL_TOGGLES; i++ )
+	{
+		toggles[i].szName = L( g_detailToggles[i].name );
+		toggles[i].SetCoord( right, 220 + i * 44 );
+		toggles[i].onChanged.pExtra = (void *)&g_detailToggles[i];
+		SET_EVENT_MULTI( toggles[i].onChanged,
+		{
+			((CMenuRenderDetails *)pSelf->Parent())->SetToggle( (const toggle_t *)pExtra - g_detailToggles );
+		});
+		AddItem( toggles[i] );
+	}
+
+	CMenuPicButton *done = AddButton( L( "Done" ), nullptr, PC_DONE, VoidCb( &CMenuRenderDetails::Hide ));
+	done->SetCoord( right, 720 );
+}
+
+void CMenuRenderDetails::Reload()
+{
+	CMenuFramework::Reload();
+
+	currentRelief = (int)( EngFuncs::GetCvarFloat( "r_relief_default" ) / RELIEF_NORMAL * 100.0f + 0.5f );
+	relief.SetCurrentValue( bound( 0, currentRelief, 200 ));
+	currentRelief = (int)( relief.GetCurrentValue() + 0.5f );
+	UpdateName();
+
+	for( int i = 0; i < NUM_DETAIL_CHOICES; i++ )
+	{
+		const choice_t &choice = g_detailChoices[i];
+		const float value = EngFuncs::GetCvarFloat( choice.cvar );
+		int best = 0;
+
+		for( int j = 1; j < choice.count; j++ )
+		{
+			if( fabs( choice.values[j] - value ) < fabs( choice.values[best] - value ))
+				best = j;
+		}
+		choices[i].SetCurrentValue( (float)best );
+	}
+
+	for( int i = 0; i < NUM_DETAIL_TOGGLES; i++ )
+		toggles[i].bChecked = EngFuncs::GetCvarFloat( g_detailToggles[i].cvar ) != 0.0f;
+}
+
+ADD_MENU( menu_renderdetails, CMenuRenderDetails, UI_RenderDetails_Menu );
 
 // false for other games and renderers, they don't know these settings
 bool UI_RenderQuality_Available( void )
