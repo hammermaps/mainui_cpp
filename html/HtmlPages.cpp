@@ -185,7 +185,7 @@ namespace
 		"gamma", "brightness", "gl_vsync", "fps_max", "hud_scale", "viewsize", "r_detailtextures", "fullscreen", "vid_mode",
 		// graphics quality, as menus/RenderQuality.cpp
 		"r_quality_level", "r_render_scale", "r_shadows", "gl_shadowmap_size", "r_light_budget", "r_grass_fade_dist",
-		"r_grass_fade_start", "r_lighting_brdf", "gl_parallax", "r_bloom", "r_dof", "gl_sunshafts", "gl_realtime_puddles",
+		"r_grass_fade_start", "r_lighting_brdf", "gl_parallax", "r_bloom", "r_dof", "gl_sunshafts", "gl_realtime_puddles", "r_ssao",
 		"r_grass", "r_grass_shadows", "r_blast_effects", "r_blast_scale", "r_blast_feel", "r_blast_variant", "r_blast_flash",
 		"r_blast_wave", "r_blast_fire", "r_blast_sparks", "r_blast_dust", "r_blast_ring", "r_blast_chunks", "r_blast_water",
 		"sv_blast_debris",
@@ -193,6 +193,7 @@ namespace
 		"sensitivity", "m_pitch", "crosshair", "lookspring", "lookstrafe", "look_filter", "sv_aim", "m_rawinput",
 		"joy_enable", "joy_side", "joy_forward", "joy_pitch", "joy_yaw", "osk_enable",
 		"cl_allowdownload", "cl_cmdrate", "cl_updaterate", "rate", "cl_keypad_hint", "skill",
+		"cl_viewfeel", "cl_view_breath", "cl_view_sway", "cl_view_jump", "cl_view_crouch",
 		"joy_gyro_enable", "joy_gyro_pitch", "joy_gyro_yaw", "joy_gyro_roll",
 		"joy_gyro_pitch_deadzone", "joy_gyro_yaw_deadzone", "joy_gyro_roll_deadzone",
 		// player and server
