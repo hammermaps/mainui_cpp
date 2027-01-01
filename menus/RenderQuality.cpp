@@ -58,6 +58,7 @@ static const toggle_t g_toggles[] =
 {
 	{ "r_lighting_brdf", "Physically based materials", 1 },
 	{ "gl_parallax", "Relief mapping", 2 },
+	{ "r_ssao", "Ambient occlusion", 1 },
 	{ "r_bloom", "Bloom", 1 },
 	{ "r_dof", "Depth of field", 1 },
 	{ "gl_sunshafts", "Sun shafts", 1 },
@@ -66,7 +67,7 @@ static const toggle_t g_toggles[] =
 	{ "r_grass_shadows", "Grass shadows", 1 },
 	{ "r_blast_effects", "Explosion effects", 1 },
 };
-#define NUM_TOGGLES	9
+#define NUM_TOGGLES	10
 
 void UI_Explosions_Menu( void );
 void UI_RenderDetails_Menu( void );
@@ -226,7 +227,7 @@ void CMenuRenderQuality::_Init()
 	for( int i = 0; i < NUM_TOGGLES; i++ )
 	{
 		toggles[i].szName = L( g_toggles[i].name );
-		toggles[i].SetCoord( right, 250 + i * 50 );
+		toggles[i].SetCoord( right, 250 + i * 45 );
 		toggles[i].onChanged.pExtra = (void *)&g_toggles[i];
 		SET_EVENT_MULTI( toggles[i].onChanged,
 		{
