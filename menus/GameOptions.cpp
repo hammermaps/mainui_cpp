@@ -34,6 +34,7 @@ public:
 	CMenuGameOptions() : CMenuFramework("CMenuGameOptions") { }
 
 	bool KeyDown( int key ) override;
+	void Show() override;
 	void SetNetworkMode( int maxpacket, int maxpayload, int cmdrate, int updaterate, int rate );
 private:
 	void _Init() override;
@@ -103,6 +104,13 @@ void CMenuGameOptions::RestoreCb()
 	Hide();
 }
 
+void CMenuGameOptions::Show()
+{
+	CMenuFramework::Show();
+	// the difficulty can change while the game runs
+	keypadHint.SetGrayed( (int)EngFuncs::GetCvarFloat( "skill" ) == 3 );
+}
+
 /*
 =================
 UI_GameOptions_Init
@@ -127,9 +135,7 @@ void CMenuGameOptions::_Init( void )
 	// the game never tells a code on "hard"
 	keypadHint.SetNameAndStatus( L( "Show a found code at keypads" ), L( "Not available on hard" ));
 	keypadHint.LinkCvar( "cl_keypad_hint" );
-	keypadHint.SetCoord( 360, 415 );
-	if( (int)EngFuncs::GetCvarFloat( "skill" ) == 3 )
-		keypadHint.iFlags |= QMF_GRAYED;
+	keypadHint.SetCoord( 600, 315 );	// below it begins the choice of the network
 
 	allowConsole.SetNameAndStatus( L( "Enable developer console" ), L( "Turns on console when engine was run without -console or -dev parameter" ));
 	allowConsole.SetCoord( 360, 365 );
