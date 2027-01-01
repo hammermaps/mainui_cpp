@@ -228,7 +228,7 @@ void CMenuMain::AddGameMenuEntry( const gameMenuEntry_t &entry )
 bool CMenuMain::LoadGameMenu()
 {
 	// our own game has its own menu and must not take the one of its base game
-	const bool ownFileOnly = !stricmp( gMenu.m_gameinfo.gamefolder, "primext" );
+	const bool ownFileOnly = !stricmp( gMenu.m_gameinfo.gamefolder, "fusionxt" );
 	if( !EngFuncs::FileExists( "resource/GameMenu.res", ownFileOnly ))
 		return false;
 
