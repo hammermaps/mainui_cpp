@@ -47,6 +47,7 @@ private:
 	//CMenuCheckBox	hand;
 	CMenuCheckBox	allowDownload;
 	CMenuCheckBox	keypadHint;
+	CMenuCheckBox	viewFeel;
 	CMenuPicButton	allowConsole;
 
 	CMenuSpinControl	cmdrate, updaterate, rate;
@@ -80,6 +81,7 @@ void CMenuGameOptions::SaveCb()
 	//hand.WriteCvar();
 	allowDownload.WriteCvar();
 	keypadHint.WriteCvar();
+	viewFeel.WriteCvar();
 	cmdrate.WriteCvar();
 	updaterate.WriteCvar();
 	rate.WriteCvar();
@@ -93,6 +95,7 @@ void CMenuGameOptions::Restore()
 	//hand.DiscardChanges();
 	allowDownload.DiscardChanges();
 	keypadHint.DiscardChanges();
+	viewFeel.DiscardChanges();
 	cmdrate.DiscardChanges();
 	updaterate.DiscardChanges();
 	rate.DiscardChanges();
@@ -136,6 +139,10 @@ void CMenuGameOptions::_Init( void )
 	keypadHint.SetNameAndStatus( L( "Show a found code at keypads" ), L( "Not available on hard" ));
 	keypadHint.LinkCvar( "cl_keypad_hint" );
 	keypadHint.SetCoord( 600, 315 );	// below it begins the choice of the network
+
+	viewFeel.SetNameAndStatus( L( "Lively view" ), L( "Breathing, weapon sway, knees after jumps and smooth ducking" ));
+	viewFeel.LinkCvar( "cl_viewfeel" );
+	viewFeel.SetCoord( 600, 260 );
 
 	allowConsole.SetNameAndStatus( L( "Enable developer console" ), L( "Turns on console when engine was run without -console or -dev parameter" ));
 	allowConsole.SetCoord( 360, 365 );
@@ -197,6 +204,7 @@ void CMenuGameOptions::_Init( void )
 	AddItem( allowDownload );
 	AddItem( allowConsole );
 	AddItem( keypadHint );
+	AddItem( viewFeel );
 	AddItem( cmdrate );
 	AddItem( updaterate );
 	AddItem( rate );
